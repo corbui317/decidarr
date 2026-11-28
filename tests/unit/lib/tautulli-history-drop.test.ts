@@ -113,6 +113,22 @@ describe('Dropping name-matched Tautulli history (issue #60)', () => {
     expect(await SyncChange.countDocuments({ entityId: 'pending-1' })).toBe(0);
   });
 
+  it('leaves a play alone while its owner has a bare, non-numeric placeholder id (not migrated-/legacy- prefixed)', async () => {
+    await connectDB();
+    await seedConfiguredSettings();
+    // The legacy migration can look an existing admin up by a bare Plex username when the
+    // install's machine id is not known yet; this id carries no digits to verify against.
+    const user = await seedTestUser({ plexUserId: 'bareusername' });
+    const pending = await seedTautulliItem({ userId: user._id as Types.ObjectId, plexId: 'bare-1', plexUserId: 99 });
+
+    await runMigrations();
+
+    const stillThere = await WatchedItem.findById(pending._id);
+    expect(stillThere?.source).toBe('tautulli');
+    expect(stillThere?.plexUserId).toBe(99);
+    expect(await SyncChange.countDocuments({ entityId: 'bare-1' })).toBe(0);
+  });
+
   it('changes nothing more the second time it runs', async () => {
     await connectDB();
     await seedConfiguredSettings();
