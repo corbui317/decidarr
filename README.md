@@ -78,6 +78,9 @@ All settings are managed through the **Settings** panel (gear icon in the header
 | **Enable Sync** | Toggle to enable watch history syncing |
 | **Sync Now** | Manually trigger a watch history sync |
 
+Sync matches a play to you only by your own Plex user id, never by name.
+Updating to a version with this check drops any already-stored play it cannot verify that way; a play you marked watched by hand is kept as your own manual mark instead of being deleted.
+
 ### Sync Tab
 | Setting | Description |
 |---------|-------------|

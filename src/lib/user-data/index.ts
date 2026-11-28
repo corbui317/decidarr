@@ -20,6 +20,7 @@ export {
   unmarkWatched,
   toWatchedContract,
   importWatchedFromTautulli,
+  dropTautulliAttribution,
   type TautulliImportItem,
 } from './watched';
 export {

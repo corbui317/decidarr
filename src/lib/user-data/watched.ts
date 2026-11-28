@@ -69,6 +69,31 @@ export async function unmarkWatched(actor: UserDataActor, plexId: unknown): Prom
   return { revision: await emitSyncChange(actor.userId, 'watched', id, 'delete', null) };
 }
 
+/**
+ * Drops a stored play's Tautulli attribution once it is no longer reliable (issue #60): a
+ * manual mark is kept as the user's own data with the Tautulli fields removed, since the
+ * Admin marking it watched never depended on that attribution; everything else is deleted.
+ * Both emit a sync change, so a mobile client learns about the drop.
+ */
+export async function dropTautulliAttribution(
+  item: Pick<IWatchedItem, '_id' | 'userId' | 'plexId' | 'markedManually'>
+): Promise<void> {
+  if (item.markedManually) {
+    const updated = await WatchedItem.findByIdAndUpdate(
+      item._id,
+      { $set: { source: 'manual' }, $unset: { plexUserId: 1, plexUsername: 1 } },
+      { new: true }
+    );
+    if (updated) {
+      await emitSyncChange(item.userId, 'watched', item.plexId, 'upsert', toWatchedContract(updated));
+    }
+    return;
+  }
+
+  await WatchedItem.deleteOne({ _id: item._id });
+  await emitSyncChange(item.userId, 'watched', item.plexId, 'delete', null);
+}
+
 export interface TautulliImportItem {
   plexId: string;
   mediaType: 'movie' | 'show';
