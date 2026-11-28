@@ -73,10 +73,8 @@ describe('completePlexLogin', () => {
     // save this test is reproducing.
     await getOrCreateSettings();
     const updateOne = Settings.updateOne.bind(Settings);
-    const saveSpy = vi.spyOn(Settings, 'updateOne').mockImplementation(((filter: Record<string, unknown>, ...rest: never[]) =>
-      'setupComplete' in filter
-        ? Promise.reject(new Error('simulated db failure'))
-        : updateOne(filter, ...rest)) as never);
+    const saveSpy = vi.spyOn(Settings, 'updateOne').mockImplementation(((filter: never, update: never) =>
+      'setupComplete' in filter ? Promise.reject(new Error('simulated db failure')) : updateOne(filter, update)) as never);
 
     const result = await completePlexLogin('first-run-token');
 
