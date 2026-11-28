@@ -3,7 +3,6 @@ export type {
   AnimationStyle,
   ResolvedAnimationStyle,
   PlexItem,
-  SpinAnimation,
 } from './types';
 
 export {
