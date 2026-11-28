@@ -16,6 +16,11 @@ import { deriveKey } from './secrets';
 const logger = createLogger('AuthLogin');
 
 const SESSION_COOKIE = 'decidarr_session';
+
+/** The startup migration names a single-user install's Admin after its Plex username until they sign in. */
+function isUnboundAdmin(user: IUser): boolean {
+  return user.plexUserId.startsWith('migrated-') || user.plexUserId.startsWith('legacy-');
+}
 const SESSION_MAX_AGE = 7 * 24 * 60 * 60;
 
 export interface LoginResult {
@@ -117,9 +122,31 @@ export async function completePlexLogin(
     isAdmin = true;
     isApproved = true;
   } else {
+    if (!settings.plexMachineId && settings.plexServerUrl) {
+      // Installs set up by hand before OAuth may not know their server's identity yet. Plex
+      // answers /identity without a token; a refusal leaves it unknown and sign-in is refused.
+      const machineId = await readPlexServerIdentity(settings.plexServerUrl);
+      if (machineId) {
+        settings.plexMachineId = machineId;
+        await settings.save();
+      }
+    }
+
     const adminUser = settings.adminUserId
       ? await User.findById(settings.adminUserId)
       : null;
+    if (
+      adminUser &&
+      isUnboundAdmin(adminUser) &&
+      servers.some((s) => s.owned && s.clientIdentifier === settings.plexMachineId) &&
+      !(await User.exists({ plexUserId: plexUser.id }))
+    ) {
+      // The Admin of an upgraded single-user install has no plex.tv account id yet: the
+      // account that owns the install's server is that Admin, so it takes the record over.
+      adminUser.plexUserId = plexUser.id;
+      await adminUser.save();
+      logger.info('Bound the upgraded Admin to their Plex account', { plexUserId: plexUser.id });
+    }
     const isServerOwner = adminUser?.plexUserId === plexUser.id;
 
     if (isServerOwner) {
@@ -170,16 +197,6 @@ export async function completePlexLogin(
         code: authError.code,
         status: 503,
       };
-    }
-  }
-
-  if (settings.setupComplete && isAdmin && !settings.plexMachineId && settings.plexServerUrl) {
-    // Installs set up by hand before OAuth may not know their server's identity yet.
-    // A refusal leaves the identity unknown, and sign-in then reports no access to this server.
-    const machineId = await readPlexServerIdentity(settings.plexServerUrl);
-    if (machineId) {
-      settings.plexMachineId = machineId;
-      await settings.save();
     }
   }
 

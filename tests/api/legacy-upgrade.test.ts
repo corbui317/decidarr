@@ -10,7 +10,7 @@ import {
   LEGACY_MACHINE_ID,
   type StoredSettings,
 } from '../helpers/legacy-install-seed';
-import { defaultServerToken, fakeIntegrations, fakePlex } from '../helpers/fake-integrations';
+import { defaultServerToken, fakeIntegrations, fakePlex, fakePlexTv } from '../helpers/fake-integrations';
 import { connectDB, forgetConnectionForTests } from '@/lib/db';
 import { resetMigrationStateForTests, runMigrations } from '@/lib/migrate';
 import { getOrCreateSettings } from '@/lib/models/Settings';
@@ -138,6 +138,28 @@ describe('Upgrading a single-user install', () => {
     const prefs = await preferencesGet(createJsonRequest('http://localhost/api/users/me/preferences', 'GET'));
     expect(prefs.status).toBe(200);
     expect((await prefs.json()).spinHistory).toEqual({ enabled: true, retentionLimit: 25, storeFilterSnapshot: false });
+  });
+
+  it('never hands the upgraded Admin to an account the server is only shared with', async () => {
+    vi.stubEnv('DECIDARR_SECRET', '');
+    await connectDB();
+    await seedSingleUserInstall(mongoose.connection.db!, getLegacyMasterKey());
+
+    vi.stubEnv('DECIDARR_SECRET', 'upgrade-test-secret');
+    simulateRestart();
+    fakeLegacyPlex();
+    expect((await statusGet(createJsonRequest('http://localhost/api/settings/status', 'GET'))).status).toBe(200);
+
+    fakeIntegrations(
+      fakePlexTv({
+        account: { id: 'friend-1', username: 'friend', email: 'friend@example.com' },
+        servers: [{ clientIdentifier: LEGACY_MACHINE_ID, owned: false, uri: 'http://192.168.1.10:32400' }],
+      })
+    );
+    const login = await completePlexLogin('friend-oauth-token');
+    expect(login).toMatchObject({ success: false, code: 'NOT_APPROVED' });
+    const admin = await User.findById((await getOrCreateSettings()).adminUserId);
+    expect(admin?.plexUserId).toMatch(/^migrated-/);
   });
 });
 
