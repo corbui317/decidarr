@@ -95,9 +95,12 @@ async function migrateTokenizedMediaUrls(): Promise<void> {
   }
 }
 
-/** A Plex user id a sign-in actually wrote, not a legacy-migration placeholder (issue #60). */
+/**
+ * A Plex user id a sign-in actually wrote, not a legacy-migration placeholder (issue #60).
+ * Matches the convention `isUnboundAdmin` in auth-login.ts checks the same two prefixes by.
+ */
 function isKnownPlexUserId(plexUserId: string): boolean {
-  return /^\d+$/.test(plexUserId);
+  return !plexUserId.startsWith('migrated-') && !plexUserId.startsWith('legacy-');
 }
 
 /**
@@ -109,12 +112,14 @@ function isKnownPlexUserId(plexUserId: string): boolean {
  * so each loss emits a sync change mobile clients see. An owner whose Plex user id is
  * still a legacy-migration placeholder is left alone until a real sign-in gives them one,
  * so nothing here is ever guessed at. Re-running finds nothing left to drop.
+ *
+ * Scoped to every owner at startup, or to one owner right after a sign-in binds their real
+ * Plex user id (`completePlexLogin` in `auth-login.ts`), through this one function, so an
+ * owner whose id becomes known between restarts does not wait for the next one.
  */
-async function dropNameMatchedTautulliHistory(): Promise<void> {
-  const items = await WatchedItem.find(
-    { source: 'tautulli' },
-    { userId: 1, plexId: 1, plexUserId: 1, markedManually: 1 }
-  );
+export async function dropNameMatchedTautulliHistory(ownerId?: mongoose.Types.ObjectId): Promise<void> {
+  const filter = ownerId ? { source: 'tautulli', userId: ownerId } : { source: 'tautulli' };
+  const items = await WatchedItem.find(filter, { userId: 1, plexId: 1, plexUserId: 1, markedManually: 1 });
   if (items.length === 0) return;
 
   const ownerIds = Array.from(new Set(items.map((item) => item.userId.toString())));
@@ -134,7 +139,7 @@ async function dropNameMatchedTautulliHistory(): Promise<void> {
   }
 
   if (dropped > 0 || keptAsManual > 0) {
-    logger.info('Dropped name-matched Tautulli history', { dropped, keptAsManual });
+    logger.info('Dropped name-matched Tautulli history', { dropped, keptAsManual, ownerId: ownerId?.toString() });
   }
 }
 
