@@ -60,8 +60,8 @@ describe('Chunked library storage', () => {
 
     // Between this read's header and its chunks, another write replaces and deletes them.
     const find = LibraryCache.find.bind(LibraryCache);
-    vi.spyOn(LibraryCache, 'find').mockImplementationOnce(((...args: never[]) => {
-      const query = find(...args);
+    vi.spyOn(LibraryCache, 'find').mockImplementationOnce(((filter: never) => {
+      const query = find(filter);
       return {
         lean: async () => {
           const headers = await query.lean();
