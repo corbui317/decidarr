@@ -20,6 +20,7 @@ import {
 import type { ILibraryItem } from '@/lib/models/LibraryCache';
 import { LibraryCache } from '@/lib/models/LibraryCache';
 import { LibraryVisibility } from '@/lib/models/LibraryVisibility';
+import { LibraryChunk } from '@/lib/models/LibraryChunk';
 import { chunkedStorage } from '@/lib/library/chunked-storage';
 import type { IUser } from '@/lib/models/User';
 
@@ -419,6 +420,22 @@ describe('A restriction the Admin tightens in Plex reaches the Friend within the
     release();
     await slowSync;
     expect(await count).toMatchObject({ totalItems: TIGHTENED_VIEW.length });
+  });
+
+  it("resyncs when MongoDB's TTL monitor removed expired chunks before their headers", async () => {
+    await signInAs(admin);
+    await loadItems();
+    await signInAs(friend);
+    await loadItems();
+
+    // Everything expires; the TTL monitor deletes the chunks first and the headers later.
+    advance(24 * 60 * 60 * 1000 + 1);
+    await LibraryChunk.deleteMany({});
+
+    // The Friend's sync reads the expired library and the Admin's expired set.
+    expect(titles((await loadItems()).items)).toEqual(titles(FRIEND_VIEW));
+    await signInAs(admin);
+    expect(titles((await loadItems()).items)).toEqual(titles(ADMIN_VIEW));
   });
 
   it.each(['unreachable', 'failing'] as const)("serves no title Plex has not confirmed for the Friend once the bound has passed while Plex is %s", async (listing) => {

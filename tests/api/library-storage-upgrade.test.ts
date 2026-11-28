@@ -101,6 +101,24 @@ describe('Libraries and visible sets cached before chunked storage', () => {
     });
   });
 
+  it('converts what the embedded adapter accepted, and drops for a resync what it cannot convert', async () => {
+    const db = mongoose.connection.db!;
+    const expiresAt = new Date(Date.now() + 86_400_000);
+    const stored = { plexMachineId: 'machine-1', libraryName: 'Shows', mediaType: 'show', lastSyncedAt: new Date(), expiresAt };
+    await db.collection('librarycaches').insertMany([
+      { ...stored, libraryId: 'untitled', items: [{ plexId: '1', title: '' }] },
+      { ...stored, libraryId: 'unreadable', items: [{ plexId: '1', title: 'Show', year: 'unknown' }] },
+    ]);
+
+    resetMigrationStateForTests();
+    await runMigrations();
+
+    const headers = await db.collection('librarycaches').find({ libraryId: { $in: ['untitled', 'unreadable'] } }).toArray();
+    expect(headers.map((header) => [header.libraryId, header.chunks])).toEqual([['untitled', 1]]);
+    await authenticateTestSession({ user: admin });
+    expect((await loadItems()).fromCache).toBe(true);
+  });
+
   it('keeps no item or key embedded in a header', async () => {
     const db = mongoose.connection.db!;
     expect(await db.collection('librarycaches').countDocuments({ items: { $exists: true } })).toBe(0);

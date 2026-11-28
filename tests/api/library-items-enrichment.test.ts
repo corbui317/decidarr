@@ -161,6 +161,17 @@ describe('GET /api/library/[id]/items enrichment preservation', () => {
     expect(cache?.items.find((item) => item.plexId === '100')?.tmdbId).toBe('2000');
   });
 
+  it('syncs a library whose Plex listing has a title without a name', async () => {
+    fakePlexAndTmdb([makePlexItem(1), { plexId: '2', title: '' }]);
+
+    const res = await getLibraryItems(new NextRequest('http://localhost/api/library/lib-1/items') as never, {
+      params: Promise.resolve({ id: 'lib-1' }),
+    });
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).items.map((item: ILibraryItem) => item.title)).toEqual(['Movie 1', '']);
+  });
+
   it('serves cached items as plain, tokenless items', async () => {
     const expiresAt = new Date(Date.now() + 86400000);
     // Cached before tokenless image paths, and already synced for this user.
