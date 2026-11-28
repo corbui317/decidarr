@@ -8,8 +8,11 @@ import {
   LEGACY_PLAINTEXT,
   LEGACY_ADMIN_PLEX_USER_ID,
   LEGACY_MACHINE_ID,
+  SINGLE_USER_OWNER_ID,
   type StoredSettings,
 } from '../helpers/legacy-install-seed';
+import { WatchedItem } from '@/lib/models/WatchedItem';
+import { SyncChange } from '@/lib/models/SyncChange';
 import { defaultServerToken, fakeIntegrations, fakePlex, fakePlexTv } from '../helpers/fake-integrations';
 import { connectDB, forgetConnectionForTests } from '@/lib/db';
 import { resetMigrationStateForTests, runMigrations } from '@/lib/migrate';
@@ -160,6 +163,43 @@ describe('Upgrading a single-user install', () => {
     expect(login).toMatchObject({ success: false, code: 'NOT_APPROVED' });
     const admin = await User.findById((await getOrCreateSettings()).adminUserId);
     expect(admin?.plexUserId).toMatch(/^migrated-/);
+  });
+
+  it('drops an unreliably attributed Tautulli play for the owner a sign-in just bound, without waiting for a restart (issue #60)', async () => {
+    vi.stubEnv('DECIDARR_SECRET', '');
+    await connectDB();
+    await seedSingleUserInstall(mongoose.connection.db!, getLegacyMasterKey());
+    await WatchedItem.create({
+      userId: new mongoose.Types.ObjectId(SINGLE_USER_OWNER_ID),
+      plexId: 'tautulli-1',
+      mediaType: 'movie',
+      title: "Someone Else's Movie",
+      watchedAt: new Date(),
+      source: 'tautulli',
+      plexUserId: 99999,
+      plexUsername: 'someone-else',
+      markedManually: false,
+    });
+
+    vi.stubEnv('DECIDARR_SECRET', 'upgrade-test-secret');
+    simulateRestart();
+    fakeLegacyPlex();
+    expect((await statusGet(createJsonRequest('http://localhost/api/settings/status', 'GET'))).status).toBe(200);
+
+    // The startup migration alone cannot tell this play is unreliable yet: the Admin's
+    // Plex user id is still the migration placeholder, so it is left alone.
+    const settings = await getOrCreateSettings();
+    const beforeSignIn = await WatchedItem.findOne({ userId: settings.adminUserId, plexId: 'tautulli-1' });
+    expect(beforeSignIn?.source).toBe('tautulli');
+
+    // The owner of the install's Plex server signs in, binding their real Plex user id.
+    fakeLegacyPlex();
+    const login = await completePlexLogin('fresh-oauth-token');
+    expect(login).toMatchObject({ success: true, user: { isAdmin: true } });
+
+    expect(await WatchedItem.findOne({ userId: settings.adminUserId, plexId: 'tautulli-1' })).toBeNull();
+    const change = await SyncChange.findOne({ userId: settings.adminUserId, entityType: 'watched', entityId: 'tautulli-1' });
+    expect(change?.operation).toBe('delete');
   });
 });
 
