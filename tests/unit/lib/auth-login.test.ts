@@ -67,12 +67,16 @@ describe('completePlexLogin', () => {
     expect(await User.findOne({ plexUserId: 'plex-user-1' })).toBeNull();
   });
 
-  it('rolls back the Admin flag when saving settings fails after the user was already saved as Admin', async () => {
+  it('rolls back the Admin flag when completing setup fails after the user was already saved as Admin', async () => {
     // Pre-create the settings document so completePlexLogin's own getOrCreateSettings() call
     // finds it rather than creating it, and the mocked rejection below only hits the later
     // save this test is reproducing.
     await getOrCreateSettings();
-    const saveSpy = vi.spyOn(Settings.prototype, 'save').mockRejectedValueOnce(new Error('simulated db failure'));
+    const updateOne = Settings.updateOne.bind(Settings);
+    const saveSpy = vi.spyOn(Settings, 'updateOne').mockImplementation(((filter: Record<string, unknown>, ...rest: never[]) =>
+      'setupComplete' in filter
+        ? Promise.reject(new Error('simulated db failure'))
+        : updateOne(filter, ...rest)) as never);
 
     const result = await completePlexLogin('first-run-token');
 

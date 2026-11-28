@@ -2,7 +2,7 @@ import { cookies } from 'next/headers';
 import type { AuthUser } from '@decidarr/api-contracts';
 import { signSessionJwt } from './security/session-jwt';
 import { Types } from 'mongoose';
-import { getOrCreateSettings } from './models/Settings';
+import { getOrCreateSettings, Settings, SETTINGS_ID } from './models/Settings';
 import { User, IUser } from './models/User';
 import { readPlexServerIdentity } from './services/plex';
 import { fetchPlexServers, fetchPlexUser, type PlexServerResource } from './services/plex-oauth';
@@ -11,7 +11,7 @@ import { createLogger } from './logger';
 import { IntegrationError } from './integrations/client';
 import { isSecureCookieEnabled } from './security/cookie-options';
 import { AuthErrorCode, createAuthError } from './auth-errors';
-import { deriveKey } from './secrets';
+import { deriveKey, encryptSecret } from './secrets';
 
 const logger = createLogger('AuthLogin');
 
@@ -274,25 +274,40 @@ export async function completePlexLogin(
   await user.save();
 
   if (setupServerUrl && candidateServer) {
+    // Setup is claimed in one conditional write, so of two first sign-ins racing each other
+    // only one becomes the Admin. The user was saved as Admin above and there is no
+    // transaction across the two documents (Mongo here is not a replica set), so a claim
+    // that fails or is lost rolls the user's flags back: a failed setup must not leave a
+    // stale Admin flag behind (spec #18 story 40).
+    let claimed = false;
+    let claimError: unknown;
     try {
-      settings.plexServerUrl = setupServerUrl;
-      settings.plexMachineId = candidateServer.clientIdentifier;
-      settings.plexUsername = plexUser.username;
-      settings.adminUserId = user._id as Types.ObjectId;
-      settings.setupComplete = true;
+      const setup: Record<string, unknown> = {
+        plexServerUrl: setupServerUrl,
+        plexMachineId: candidateServer.clientIdentifier,
+        plexUsername: plexUser.username,
+        adminUserId: user._id,
+        setupComplete: true,
+      };
       if (options?.setupTmdbApiKey) {
-        settings.tmdbApiKey = options.setupTmdbApiKey;
+        setup.tmdbApiKey = encryptSecret(options.setupTmdbApiKey, {
+          recordType: 'settings',
+          recordId: SETTINGS_ID,
+          field: 'tmdbApiKey',
+        });
       }
-      await settings.save();
+      const result = await Settings.updateOne({ _id: SETTINGS_ID, setupComplete: { $ne: true } }, { $set: setup });
+      claimed = result.modifiedCount === 1;
     } catch (err) {
-      // The user was already saved as Admin above (its own write is atomic, but there is no
-      // transaction across the two documents: Mongo here is not a replica set). Anything
-      // that fails between that write and this one - saving settings, or encrypting the
-      // TMDb key above - must not leave a stale Admin flag behind (spec #18 story 40), so
-      // roll the flags back by hand.
-      await User.updateOne({ _id: user._id }, { isAdmin: false, isApproved: false });
-      const authError = createAuthError('SERVER_MISCONFIGURED', `Failed to complete setup: ${(err as Error).message}`);
-      logger.error('Setup failed while saving settings; rolled back Admin flag', {
+      claimError = err;
+    }
+    if (!claimed) {
+      await User.updateOne({ _id: user._id }, { $set: { isAdmin: false, isApproved: false } });
+      const authError = createAuthError(
+        'SERVER_MISCONFIGURED',
+        claimError ? `Failed to complete setup: ${(claimError as Error).message}` : 'Setup was completed by another sign-in'
+      );
+      logger.error('Setup failed; rolled back Admin flag', {
         reason: authError.detailedReason,
         plexUserId: plexUser.id,
       });
@@ -300,9 +315,10 @@ export async function completePlexLogin(
         success: false,
         error: authError.message,
         code: authError.code,
-        status: 500,
+        status: claimError ? 500 : 409,
       };
     }
+    settings.setupComplete = true;
     logger.info('Initial setup completed via OAuth', {
       username: plexUser.username,
       machineId: candidateServer.clientIdentifier,
