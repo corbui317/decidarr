@@ -15,12 +15,6 @@ export interface PlexItem {
   [key: string]: unknown;
 }
 
-export interface SpinAnimation {
-  readonly duration: AnimationSpeed;
-  play(result: PlexItem): Promise<void>;
-  skip(): void;
-}
-
 export const ANIMATION_STYLE_LABELS: Record<AnimationStyle, string> = {
   slots: 'Slots',
   roulette: 'Roulette Wheel',

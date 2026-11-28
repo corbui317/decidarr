@@ -227,6 +227,13 @@ docker image prune -f  # Clean up old images
 
 Your settings and watch history are stored in MongoDB and will be preserved.
 
+Upgrading to v2:
+
+- Set a `DECIDARR_SECRET` of at least 32 characters first; production refuses to start without one.
+- Everyone is signed out of the web app once and signs in again with Plex.
+- Stored credentials are re-encrypted automatically; any that cannot be read are kept and listed under Settings > Integrations for re-entry.
+- A single-user install (from before Decidarr had users) becomes the Admin's: the Plex account that owns the configured Plex server signs in and keeps its watch history, spin history and preferences.
+
 ## Security
 
 - Session and encryption keys are derived from `DECIDARR_SECRET` with HKDF, one key per purpose

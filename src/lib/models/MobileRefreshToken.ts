@@ -31,6 +31,8 @@ const mobileRefreshTokenSchema = new mongoose.Schema<IMobileRefreshToken>(
 
 mobileRefreshTokenSchema.index({ userId: 1, deviceId: 1 });
 mobileRefreshTokenSchema.index({ tokenFamily: 1 });
+// A revoked token is kept until it would have expired, so a replay of it is still recognized.
+mobileRefreshTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export const MobileRefreshToken: Model<IMobileRefreshToken> =
   mongoose.models.MobileRefreshToken ||
