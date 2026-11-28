@@ -10,7 +10,7 @@
  */
 import CryptoJS from 'crypto-js';
 import { createCipheriv, createHash, randomBytes } from 'crypto';
-import type mongoose from 'mongoose';
+import { Types, type mongo } from 'mongoose';
 import { FAKE_PLEX_ACCOUNT } from './fake-integrations';
 
 export const LEGACY_PLAINTEXT = {
@@ -56,17 +56,55 @@ const v2Encrypt: LegacyEncrypt = (plain, key) => {
   return `v2:${iv.toString('base64')}:${cipher.getAuthTag().toString('base64')}:${ciphertext.toString('base64')}`;
 };
 
-export function seedLegacyInstall(db: mongoose.mongo.Db, legacyMasterKey: string): Promise<LegacyInstallSeed> {
+export function seedLegacyInstall(db: mongo.Db, legacyMasterKey: string): Promise<LegacyInstallSeed> {
   return seedInstall(db, legacyMasterKey, cryptoJsEncrypt);
 }
 
-export function seedV2Install(db: mongoose.mongo.Db, decidarrSecret: string): Promise<LegacyInstallSeed> {
+export function seedV2Install(db: mongo.Db, decidarrSecret: string): Promise<LegacyInstallSeed> {
   const masterKey = CryptoJS.SHA256('decidarr-secret-' + decidarrSecret).toString().substring(0, 32);
   return seedInstall(db, masterKey, v2Encrypt);
 }
 
+/** Where a single-user install kept its own watched items, spin history and library caches. */
+export const SINGLE_USER_OWNER_ID = '000000000000000000000001';
+
+/**
+ * Writes a single-user install from before Decidarr had users: no user documents, no
+ * Admin, only the settings-level Plex token, and its data under the single-user owner id.
+ */
+export async function seedSingleUserInstall(db: mongo.Db, legacyMasterKey: string): Promise<void> {
+  await seedInstall(db, legacyMasterKey, cryptoJsEncrypt);
+  const owner = new Types.ObjectId(SINGLE_USER_OWNER_ID);
+  const now = new Date();
+  await Promise.all(['users', 'watcheditems', 'spinhistoryentries'].map((name) => db.collection(name).deleteMany({})));
+  await db.collection('settings').updateOne(
+    { _id: 'app-settings' as never },
+    {
+      $unset: { adminUserId: 1 },
+      $set: { spinHistoryPreferences: { enabled: true, retentionLimit: 25, storeFilterSnapshot: false } },
+    }
+  );
+  await db.collection('watcheditems').insertOne({
+    userId: owner,
+    plexId: 'movie-1',
+    mediaType: 'movie',
+    title: 'Legacy Movie One',
+    watchedAt: now,
+    markedManually: true,
+    source: 'manual',
+  });
+  await db.collection('spinhistoryentries').insertOne({
+    userId: owner,
+    plexId: 'movie-2',
+    title: 'Legacy Movie Two',
+    mediaType: 'movie',
+    libraryIds: [LEGACY_LIBRARY_ID],
+    spunAt: now,
+  });
+}
+
 async function seedInstall(
-  db: mongoose.mongo.Db,
+  db: mongo.Db,
   masterKey: string,
   legacyEncrypt: LegacyEncrypt
 ): Promise<LegacyInstallSeed> {

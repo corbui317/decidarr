@@ -4,6 +4,7 @@ import { clearDatabase } from '../helpers/mongo';
 import { clearTestCookies, getTestCookie } from '../helpers/cookies';
 import {
   seedLegacyInstall,
+  seedSingleUserInstall,
   LEGACY_PLAINTEXT,
   LEGACY_ADMIN_PLEX_USER_ID,
   LEGACY_MACHINE_ID,
@@ -19,6 +20,9 @@ import { completePlexLogin } from '@/lib/auth-login';
 import { GET as statusGet } from '@/app/api/settings/status/route';
 import { POST as restartPost } from '@/app/api/test/restart/route';
 import { GET as settingsGet } from '@/app/api/settings/route';
+import { GET as spinHistoryGet } from '@/app/api/spin-history/route';
+import { GET as watchedGet } from '@/app/api/watched/route';
+import { GET as preferencesGet } from '@/app/api/users/me/preferences/route';
 import { createJsonRequest, seedConfiguredSettings, seedTestUser } from '../helpers/auth';
 
 /** A real upgrade restarts the server: no cached connection, no migration run yet. */
@@ -91,6 +95,49 @@ describe('Upgrading a legacy install to DECIDARR_SECRET', () => {
     ]);
     expect(getTestCookie('decidarr_session')).toBeTruthy();
     expect(await User.countDocuments({ plexUserId: LEGACY_ADMIN_PLEX_USER_ID })).toBe(1);
+  });
+});
+
+describe('Upgrading a single-user install', () => {
+  beforeEach(async () => {
+    await clearDatabase();
+    clearTestCookies();
+    vi.stubEnv('NODE_ENV', 'development');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('signs the owner of its Plex server in as the Admin, with their watched items, spin history and preferences', async () => {
+    vi.stubEnv('DECIDARR_SECRET', '');
+    await connectDB();
+    await seedSingleUserInstall(mongoose.connection.db!, getLegacyMasterKey());
+
+    vi.stubEnv('DECIDARR_SECRET', 'upgrade-test-secret');
+    simulateRestart();
+    fakeLegacyPlex();
+    expect((await statusGet(createJsonRequest('http://localhost/api/settings/status', 'GET'))).status).toBe(200);
+
+    // The owner of the install's Plex server signs in with Plex OAuth.
+    fakeLegacyPlex();
+    const login = await completePlexLogin('fresh-oauth-token');
+    expect(login).toMatchObject({ success: true, user: { isAdmin: true } });
+    expect(await User.countDocuments()).toBe(1);
+    const settings = await getOrCreateSettings();
+    expect((await User.findById(settings.adminUserId))?.plexUserId).toBe(LEGACY_ADMIN_PLEX_USER_ID);
+
+    const watched = await watchedGet(createJsonRequest('http://localhost/api/watched', 'GET'));
+    expect(watched.status).toBe(200);
+    expect((await watched.json()).items.map((item: { title: string }) => item.title)).toEqual(['Legacy Movie One']);
+
+    const history = await spinHistoryGet(createJsonRequest('http://localhost/api/spin-history', 'GET'));
+    expect(history.status).toBe(200);
+    expect((await history.json()).items.map((item: { title: string }) => item.title)).toEqual(['Legacy Movie Two']);
+
+    const prefs = await preferencesGet(createJsonRequest('http://localhost/api/users/me/preferences', 'GET'));
+    expect(prefs.status).toBe(200);
+    expect((await prefs.json()).spinHistory).toEqual({ enabled: true, retentionLimit: 25, storeFilterSnapshot: false });
   });
 });
 
