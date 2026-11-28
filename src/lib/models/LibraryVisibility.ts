@@ -2,13 +2,15 @@ import mongoose, { Document, Model, Types } from 'mongoose';
 
 /**
  * The items one user may see in one library of one Plex server: the item keys Plex
- * listed for that user's own server token at their last sync.
+ * listed for that user's own server token at their last sync, stored as the chunks of
+ * `generation` (see LibraryChunk).
  */
 export interface ILibraryVisibility extends Document {
   userId: Types.ObjectId;
   plexMachineId: string;
   libraryId: string;
-  plexIds: string[];
+  generation: Types.ObjectId;
+  chunks: number;
   lastSyncedAt: Date;
   expiresAt: Date;
 }
@@ -18,7 +20,8 @@ const libraryVisibilitySchema = new mongoose.Schema<ILibraryVisibility>(
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     plexMachineId: { type: String, required: true },
     libraryId: { type: String, required: true },
-    plexIds: { type: [String], default: [] },
+    generation: { type: mongoose.Schema.Types.ObjectId, required: true },
+    chunks: { type: Number, required: true },
     lastSyncedAt: { type: Date, required: true },
     expiresAt: { type: Date, required: true },
   },

@@ -4,7 +4,7 @@ import { join, relative } from 'path';
 
 const SRC = join(__dirname, '../../../src');
 const STORE_DIR = 'lib/library/';
-const MODEL_FILES = ['lib/models/LibraryCache.ts', 'lib/models/LibraryVisibility.ts'];
+const MODEL_FILES = ['lib/models/LibraryCache.ts', 'lib/models/LibraryChunk.ts', 'lib/models/LibraryVisibility.ts'];
 
 function listFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
@@ -16,8 +16,8 @@ function listFiles(dir: string): string[] {
 
 /** A value (not type-only) import of a library storage model, or a raw query on its collection. */
 const DIRECT_ACCESS = [
-  /import\s+(?!type\b)[^;]*from\s+['"][^'"]*models\/Library(Cache|Visibility)['"]/,
-  /['"`](librarycaches|libraryvisibilities)['"`]/,
+  /import\s+(?!type\b)[^;]*from\s+['"][^'"]*models\/Library(Cache|Chunk|Visibility)['"]/,
+  /['"`](librarycaches|librarychunks|libraryvisibilities)['"`]/,
 ];
 
 /** Criterion: no code outside the library item store reads the library cache directly. */

@@ -16,8 +16,8 @@ import {
   TEST_PLEX_SERVER,
 } from '../helpers/fake-integrations';
 import { getOrCreateSettings } from '@/lib/models/Settings';
-import { LibraryCache, type ILibraryItem } from '@/lib/models/LibraryCache';
-import { LibraryVisibility } from '@/lib/models/LibraryVisibility';
+import type { ILibraryItem } from '@/lib/models/LibraryCache';
+import { chunkedStorage } from '@/lib/library/chunked-storage';
 import { WatchedItem } from '@/lib/models/WatchedItem';
 import { issueTokenPair } from '@/lib/mobile-auth/tokens';
 
@@ -39,8 +39,7 @@ const ALL = LIBRARY.map((item) => item.plexId);
 /** Seeds the user's cached, current view of lib-1, so the pool needs no Plex library listing. */
 async function seedLibraryView(user: IUser) {
   const expiresAt = new Date(Date.now() + 86_400_000);
-  await LibraryCache.create({
-    plexMachineId: 'machine-1',
+  await chunkedStorage.writeLibrary('machine-1', {
     libraryId: 'lib-1',
     libraryName: 'Movies',
     mediaType: 'movie',
@@ -48,9 +47,7 @@ async function seedLibraryView(user: IUser) {
     lastSyncedAt: new Date(),
     expiresAt,
   });
-  await LibraryVisibility.create({
-    userId: user._id,
-    plexMachineId: 'machine-1',
+  await chunkedStorage.writeVisibility('machine-1', user._id.toString(), {
     libraryId: 'lib-1',
     plexIds: ALL,
     lastSyncedAt: new Date(),

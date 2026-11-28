@@ -56,6 +56,9 @@ function fakeLargePlex() {
     if (url.origin !== TEST_PLEX_SERVER || !view) return new Response('unauthorized', { status: 401 });
     if (url.pathname === '/library/sections') return plexSections([{ id: 'lib-1', title: 'Movies', type: 'movie' }]);
     if (url.pathname === '/library/sections/lib-1/all') return Response.json({ MediaContainer: { Metadata: view } });
+    // Spin fetches the picked title's details.
+    const index = Number(url.pathname.match(/^\/library\/metadata\/(\d+)$/)?.[1]) - 100_000;
+    if (view.includes(LIBRARY[index])) return Response.json({ MediaContainer: { Metadata: [LIBRARY[index]] } });
     return new Response('not found', { status: 404 });
   });
 }
