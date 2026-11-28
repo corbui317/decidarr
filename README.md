@@ -78,6 +78,9 @@ All settings are managed through the **Settings** panel (gear icon in the header
 | **Enable Sync** | Toggle to enable watch history syncing |
 | **Sync Now** | Manually trigger a watch history sync |
 
+Sync matches a play to you only by your own Plex user id, never by name.
+Updating to a version with this check drops any already-stored play it cannot verify that way; a play you marked watched by hand is kept as your own manual mark instead of being deleted.
+
 ### Sync Tab
 | Setting | Description |
 |---------|-------------|
@@ -230,6 +233,7 @@ Upgrading to v2:
 - Everyone is signed out of the web app once and signs in again with Plex.
 - Stored credentials are re-encrypted automatically; any that cannot be read are kept and listed under Settings > Integrations for re-entry.
 - A single-user install (from before Decidarr had users) becomes the Admin's: the Plex account that owns the configured Plex server signs in and keeps its watch history, spin history and preferences.
+- Any Tautulli play stored before it could be verified against your own Plex user id is dropped; one you marked watched by hand is kept as your own manual mark.
 
 ## Security
 

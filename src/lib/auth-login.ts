@@ -12,6 +12,7 @@ import { IntegrationError } from './integrations/client';
 import { isSecureCookieEnabled } from './security/cookie-options';
 import { AuthErrorCode, createAuthError } from './auth-errors';
 import { deriveKey, encryptSecret } from './secrets';
+import { dropNameMatchedTautulliHistory } from './migrate';
 
 const logger = createLogger('AuthLogin');
 
@@ -145,6 +146,9 @@ export async function completePlexLogin(
       // account that owns the install's server is that Admin, so it takes the record over.
       adminUser.plexUserId = plexUser.id;
       await adminUser.save();
+      // Their Tautulli history could not be verified while their Plex user id was unknown
+      // (issue #60); it can be now, without waiting for the next restart's migration.
+      await dropNameMatchedTautulliHistory(adminUser._id as Types.ObjectId);
       logger.info('Bound the upgraded Admin to their Plex account', { plexUserId: plexUser.id });
     }
     const isServerOwner = adminUser?.plexUserId === plexUser.id;

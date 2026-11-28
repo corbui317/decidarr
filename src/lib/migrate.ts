@@ -25,6 +25,7 @@ import {
   type SecretLocation,
 } from './secrets';
 import { normalizeSpinHistoryPreferences } from './user-data/spin-history';
+import { dropTautulliAttribution } from './user-data';
 import { createLogger } from './logger';
 import { assertTestOnly } from './test-only';
 import { IntegrationError } from './integrations/client';
@@ -90,6 +91,57 @@ async function migrateTokenizedMediaUrls(): Promise<void> {
     if (changed) {
       await entry.save();
     }
+  }
+}
+
+/**
+ * A Plex user id a sign-in actually wrote, not a legacy-migration placeholder (issue #60).
+ * A real sign-in always writes `String(data.id)` from plex.tv, which is digits, so a
+ * prefix check alone is not enough: the legacy migration can also look an existing admin
+ * up by a bare Plex username (no prefix) when the install's machine id is not yet known,
+ * and that carries no digits to verify a Tautulli play against either.
+ */
+function isKnownPlexUserId(plexUserId: string): boolean {
+  return /^\d+$/.test(plexUserId);
+}
+
+/**
+ * Keeps a stored Tautulli play only when its recorded Tautulli user id equals its owner's
+ * own numeric Plex user id (issue #60); the friendly-name match this replaced never
+ * recorded a reliable id to check against, so every such play, including one with no
+ * recorded id at all, is unreliably attributed. A manual mark is kept as that mark with
+ * the Tautulli fields stripped; everything else is deleted through the user-data store,
+ * so each loss emits a sync change mobile clients see. An owner whose Plex user id is
+ * still a legacy-migration placeholder is left alone until a real sign-in gives them one,
+ * so nothing here is ever guessed at. Re-running finds nothing left to drop.
+ *
+ * Scoped to every owner at startup, or to one owner right after a sign-in binds their real
+ * Plex user id (`completePlexLogin` in `auth-login.ts`), through this one function, so an
+ * owner whose id becomes known between restarts does not wait for the next one.
+ */
+export async function dropNameMatchedTautulliHistory(ownerId?: mongoose.Types.ObjectId): Promise<void> {
+  const filter = ownerId ? { source: 'tautulli', userId: ownerId } : { source: 'tautulli' };
+  const items = await WatchedItem.find(filter, { userId: 1, plexId: 1, plexUserId: 1, markedManually: 1 });
+  if (items.length === 0) return;
+
+  const ownerIds = Array.from(new Set(items.map((item) => item.userId.toString())));
+  const owners = await User.find({ _id: { $in: ownerIds } }, { plexUserId: 1 });
+  const ownerPlexUserId = new Map(owners.map((owner) => [owner._id.toString(), owner.plexUserId]));
+
+  let dropped = 0;
+  let keptAsManual = 0;
+  for (const item of items) {
+    const rawPlexUserId = ownerPlexUserId.get(item.userId.toString());
+    if (rawPlexUserId === undefined || !isKnownPlexUserId(rawPlexUserId)) continue;
+    if (item.plexUserId === Number(rawPlexUserId)) continue;
+
+    await dropTautulliAttribution(item);
+    if (item.markedManually) keptAsManual += 1;
+    else dropped += 1;
+  }
+
+  if (dropped > 0 || keptAsManual > 0) {
+    logger.info('Dropped name-matched Tautulli history', { dropped, keptAsManual, ownerId: ownerId?.toString() });
   }
 }
 
@@ -412,6 +464,7 @@ async function migrate(): Promise<void> {
     }
   }
 
+  await dropNameMatchedTautulliHistory();
   await exchangeAccountTokens(settings);
   await removeLegacySettingsPlexToken(settings);
 
