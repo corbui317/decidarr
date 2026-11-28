@@ -3,6 +3,8 @@ import { clearDatabase } from '../helpers/mongo';
 import { seedConfiguredSettings, seedTestUser } from '../helpers/auth';
 import { User } from '@/lib/models/User';
 import { MobileRefreshToken } from '@/lib/models/MobileRefreshToken';
+import { MobileRefreshTokenFamily } from '@/lib/models/MobileRefreshTokenFamily';
+import { REFRESH_TOKEN_TTL_SECONDS } from '@decidarr/api-contracts';
 import { issueTokenPair, rotateRefreshToken } from '@/lib/mobile-auth/tokens';
 
 const DEVICE_ID = 'device-rotation-1';
@@ -110,5 +112,25 @@ describe('Mobile refresh token rotation (M6)', () => {
 
     const rotated = await rotateRefreshToken(refreshToken, DEVICE_ID);
     expect(rotated.accessToken).toBeTruthy();
+  });
+
+  it('lets MongoDB drop refresh tokens and compromised-family markers once no token of theirs can be used', async () => {
+    const user = await seedTestUser();
+    const first = await issueTokenPair(user, DEVICE_ID);
+    await rotateRefreshToken(first.refreshToken, DEVICE_ID);
+    await expect(rotateRefreshToken(first.refreshToken, DEVICE_ID)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+
+    const expiresAfter = async (model: typeof MobileRefreshToken | typeof MobileRefreshTokenFamily) =>
+      (await model.collection.indexes()).find((index) => index.key.expiresAt === 1)?.expireAfterSeconds;
+    expect(await expiresAfter(MobileRefreshToken)).toBe(0);
+    expect(await expiresAfter(MobileRefreshTokenFamily)).toBe(0);
+
+    // A marker must outlive every token of its family, which expires at most one refresh lifetime from now.
+    const marker = await MobileRefreshTokenFamily.findOne({}).lean();
+    const latestTokenExpiry = Math.max(
+      ...(await MobileRefreshToken.find({ userId: user._id }).lean()).map((token) => token.expiresAt.getTime())
+    );
+    expect(marker?.expiresAt?.getTime()).toBeGreaterThanOrEqual(latestTokenExpiry);
+    expect(marker?.expiresAt?.getTime()).toBeLessThanOrEqual(Date.now() + REFRESH_TOKEN_TTL_SECONDS * 1000);
   });
 });
