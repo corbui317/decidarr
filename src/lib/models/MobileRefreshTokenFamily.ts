@@ -12,12 +12,17 @@ import mongoose, { Document, Model } from 'mongoose';
 export interface IMobileRefreshTokenFamily extends Document {
   tokenFamily: string;
   compromisedAt: Date;
+  /** When the last token the family could hold has expired; MongoDB removes the marker then. */
+  expiresAt?: Date;
 }
 
 const mobileRefreshTokenFamilySchema = new mongoose.Schema<IMobileRefreshTokenFamily>({
   tokenFamily: { type: String, required: true, unique: true },
   compromisedAt: { type: Date, required: true },
+  expiresAt: { type: Date },
 });
+
+mobileRefreshTokenFamilySchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export const MobileRefreshTokenFamily: Model<IMobileRefreshTokenFamily> =
   mongoose.models.MobileRefreshTokenFamily ||

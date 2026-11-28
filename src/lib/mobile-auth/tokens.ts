@@ -120,6 +120,19 @@ async function isFamilyCompromised(tokenFamily: string): Promise<boolean> {
 }
 
 /**
+ * Records a family as compromised. No token of the family is issued after this, so the
+ * marker is needed only until the family's newest token expires, one refresh lifetime from now.
+ */
+async function upsertFamilyMarker(tokenFamily: string): Promise<void> {
+  const now = new Date();
+  await MobileRefreshTokenFamily.updateOne(
+    { tokenFamily },
+    { $setOnInsert: { compromisedAt: now, expiresAt: new Date(now.getTime() + REFRESH_TOKEN_TTL_SECONDS * 1000) } },
+    { upsert: true }
+  );
+}
+
+/**
  * Marks a family as compromised, durably and unconditionally: an upsert keyed only on
  * tokenFamily, not on any particular token's _id, so it is never missed by a race
  * against a sibling token's own creation. Also revokes whatever is currently
@@ -132,11 +145,7 @@ async function markFamilyCompromised(
   deviceId: string,
   userId: Types.ObjectId
 ): Promise<void> {
-  await MobileRefreshTokenFamily.updateOne(
-    { tokenFamily },
-    { $setOnInsert: { compromisedAt: new Date() } },
-    { upsert: true }
-  );
+  await upsertFamilyMarker(tokenFamily);
   await MobileRefreshToken.updateMany(
     { tokenFamily, revokedAt: { $exists: false } },
     { revokedAt: new Date() }
@@ -237,13 +246,7 @@ export async function rotateRefreshToken(
 export async function revokeAllRefreshTokensForUser(userId: Types.ObjectId): Promise<void> {
   const families = await MobileRefreshToken.distinct('tokenFamily', { userId });
   await Promise.all(
-    families.map((tokenFamily) =>
-      MobileRefreshTokenFamily.updateOne(
-        { tokenFamily },
-        { $setOnInsert: { compromisedAt: new Date() } },
-        { upsert: true }
-      )
-    )
+    families.map(upsertFamilyMarker)
   );
   await MobileRefreshToken.updateMany(
     { userId, revokedAt: { $exists: false } },

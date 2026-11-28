@@ -67,12 +67,14 @@ describe('completePlexLogin', () => {
     expect(await User.findOne({ plexUserId: 'plex-user-1' })).toBeNull();
   });
 
-  it('rolls back the Admin flag when saving settings fails after the user was already saved as Admin', async () => {
+  it('rolls back the Admin flag when completing setup fails after the user was already saved as Admin', async () => {
     // Pre-create the settings document so completePlexLogin's own getOrCreateSettings() call
     // finds it rather than creating it, and the mocked rejection below only hits the later
     // save this test is reproducing.
     await getOrCreateSettings();
-    const saveSpy = vi.spyOn(Settings.prototype, 'save').mockRejectedValueOnce(new Error('simulated db failure'));
+    const updateOne = Settings.updateOne.bind(Settings);
+    const saveSpy = vi.spyOn(Settings, 'updateOne').mockImplementation(((filter: never, update: never) =>
+      'setupComplete' in filter ? Promise.reject(new Error('simulated db failure')) : updateOne(filter, update)) as never);
 
     const result = await completePlexLogin('first-run-token');
 
@@ -89,6 +91,83 @@ describe('completePlexLogin', () => {
     expect(user?.isApproved).toBe(false);
 
     saveSpy.mockRestore();
+  });
+
+  it('makes only one of two concurrent first-run sign-ins the Admin', async () => {
+    const accounts: Record<string, { account: typeof ACCOUNT; server: FakePlexServer }> = {
+      'token-a': {
+        account: { ...ACCOUNT, id: 'owner-a', username: 'ownera' },
+        server: { clientIdentifier: 'machine-a', owned: true, uri: TEST_PLEX_SERVER },
+      },
+      'token-b': {
+        account: { ...ACCOUNT, id: 'owner-b', username: 'ownerb' },
+        server: { clientIdentifier: 'machine-b', owned: true, uri: TEST_PLEX_SERVER },
+      },
+    };
+    // Both sign-ins have read the settings before either lists its servers.
+    let listed = 0;
+    let releaseListings: () => void = () => {};
+    const bothListing = new Promise<void>((resolve) => (releaseListings = resolve));
+    fakeIntegrations(async (request) => {
+      const signIn = accounts[request.headers.get('X-Plex-Token') ?? ''];
+      if (request.url.pathname === '/api/v2/resources') {
+        if (++listed === 2) releaseListings();
+        await bothListing;
+      }
+      return fakePlexTv({ account: signIn?.account, servers: signIn ? [signIn.server] : [] })(request);
+    });
+
+    const results = await Promise.all([completePlexLogin('token-a'), completePlexLogin('token-b')]);
+
+    expect(results.filter((r) => r.success)).toHaveLength(1);
+    const admins = await User.find({ isAdmin: true });
+    expect(admins).toHaveLength(1);
+    const settings = await getOrCreateSettings();
+    expect(String(settings.adminUserId)).toBe(String(admins[0]._id));
+    expect(settings.plexMachineId).toBe(admins[0].plexUserId === 'owner-a' ? 'machine-a' : 'machine-b');
+    expect(await User.countDocuments({ isApproved: true })).toBe(1);
+  });
+
+  it('lets two overlapping first-run sign-ins by the same account both succeed as the Admin', async () => {
+    // A record left by an earlier attempt, so both sign-ins update the same user.
+    await User.create({ plexUserId: ACCOUNT.id, plexUsername: ACCOUNT.username, isAdmin: false, isApproved: false });
+    let listed = 0;
+    let releaseListings: () => void = () => {};
+    const bothListing = new Promise<void>((resolve) => (releaseListings = resolve));
+    const plexTv = fakePlexTv({
+      account: ACCOUNT,
+      servers: [{ name: 'Home', clientIdentifier: 'machine-1', owned: true, uri: TEST_PLEX_SERVER }],
+    });
+    fakeIntegrations(async (request) => {
+      if (request.url.pathname === '/api/v2/resources') {
+        if (++listed === 2) releaseListings();
+        await bothListing;
+      }
+      return plexTv(request);
+    });
+
+    const results = await Promise.all([completePlexLogin('first-poll'), completePlexLogin('second-poll')]);
+
+    expect(results.map((r) => r.success)).toEqual([true, true]);
+    const user = await User.findOne({ plexUserId: ACCOUNT.id });
+    expect(user).toMatchObject({ isAdmin: true, isApproved: true });
+    expect(String((await getOrCreateSettings()).adminUserId)).toBe(String(user?._id));
+  });
+
+  it('keeps the Admin when the setup claim landed but reported an error', async () => {
+    await getOrCreateSettings();
+    const updateOne = Settings.updateOne.bind(Settings);
+    const claimSpy = vi.spyOn(Settings, 'updateOne').mockImplementation((async (filter: never, update: never) => {
+      const result = await updateOne(filter, update);
+      if ('setupComplete' in filter) throw new Error('acknowledgement lost');
+      return result;
+    }) as never);
+
+    const result = await completePlexLogin('first-run-token');
+    claimSpy.mockRestore();
+
+    expect(result).toMatchObject({ success: true, user: { isAdmin: true } });
+    expect(await User.findOne({ plexUserId: ACCOUNT.id })).toMatchObject({ isAdmin: true, isApproved: true });
   });
 
   it('allows a configured, approved non-admin user to log in', async () => {
