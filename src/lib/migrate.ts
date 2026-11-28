@@ -8,7 +8,7 @@ import {
 } from './models/Settings';
 import { User, USER_TOKEN_FIELDS, userTokenLocation, type IUser } from './models/User';
 import { WatchedItem } from './models/WatchedItem';
-import { adoptLegacyLibraries, rewriteStoredItems } from './library/embedded-storage';
+import { adoptLegacyLibraries, rewriteStoredItems, upgradeLibraryStorage } from './library/chunked-storage';
 import { SpinHistoryEntry } from './models/SpinHistoryEntry';
 import { MobileAuthCode, authCodeTokenLocation } from './models/MobileAuthCode';
 import {
@@ -65,9 +65,8 @@ function sanitizeCachedItem(item: Record<string, unknown>): boolean {
 }
 
 async function migrateTokenizedMediaUrls(): Promise<void> {
-  for (const libraryId of await rewriteStoredItems(sanitizeCachedItem)) {
-    logger.info('Stripped Plex tokens from library cache', { libraryId });
-  }
+  const rewritten = await rewriteStoredItems(sanitizeCachedItem);
+  if (rewritten > 0) logger.info('Stripped Plex tokens from library cache', { documents: rewritten });
 
   const historyEntries = await SpinHistoryEntry.find({
     $or: [
@@ -414,6 +413,7 @@ async function migrate(): Promise<void> {
   const settings = await getOrCreateSettings();
 
   await upgradeStoredSecrets(settings);
+  await upgradeLibraryStorage();
   await migrateTokenizedMediaUrls();
 
   if (settings.setupComplete && !settings.adminUserId) {

@@ -22,8 +22,8 @@ export interface VisibleSet {
 
 /**
  * Where the library item store keeps its data. `server` is the Plex machine id. Only the
- * library item store uses this; the embedded adapter keeps each library's items in one
- * document, and a normalized adapter could keep one document per item behind the same seam.
+ * library item store uses this; the chunked adapter splits each library and visible set
+ * across documents, so neither is bounded by MongoDB's 16 MB document limit.
  */
 export interface LibraryStorage {
   readLibraries(server: string, libraryIds: string[]): Promise<StoredLibrary[]>;

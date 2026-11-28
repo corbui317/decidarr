@@ -11,35 +11,29 @@ describe('runMigrations', () => {
   it('retries on next call when a prior invocation threw before completion', async () => {
     await seedConfiguredSettings();
 
-    const findMock = vi.fn()
+    const upgradeMock = vi.fn()
       .mockRejectedValueOnce(new Error('transient db error'))
-      .mockResolvedValueOnce([]);
+      .mockResolvedValueOnce(undefined);
+    const mockStorage = () =>
+      vi.doMock('@/lib/library/chunked-storage', async (importOriginal) => ({
+        ...(await importOriginal<typeof import('@/lib/library/chunked-storage')>()),
+        upgradeLibraryStorage: upgradeMock,
+      }));
 
-    vi.doMock('@/lib/models/LibraryCache', () => ({
-      LibraryCache: {
-        find: findMock,
-        findOneAndUpdate: vi.fn(),
-      },
-    }));
-
+    mockStorage();
     const { runMigrations, resetMigrationStateForTests } = await import('@/lib/migrate');
     resetMigrationStateForTests();
 
     await expect(runMigrations()).rejects.toThrow('transient db error');
 
     vi.resetModules();
-    vi.doMock('@/lib/models/LibraryCache', () => ({
-      LibraryCache: {
-        find: findMock,
-        findOneAndUpdate: vi.fn(),
-      },
-    }));
+    mockStorage();
 
     const { runMigrations: runMigrationsAgain, resetMigrationStateForTests: resetAgain } =
       await import('@/lib/migrate');
     resetAgain();
 
     await expect(runMigrationsAgain()).resolves.toBeUndefined();
-    expect(findMock).toHaveBeenCalledTimes(2);
+    expect(upgradeMock).toHaveBeenCalledTimes(2);
   });
 });

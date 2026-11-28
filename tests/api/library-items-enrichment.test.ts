@@ -6,9 +6,8 @@ import {
   authenticateTestSession,
   clearTestCookies,
 } from '../helpers/auth';
-import { LibraryCache } from '@/lib/models/LibraryCache';
 import type { ILibraryItem } from '@/lib/models/LibraryCache';
-import { LibraryVisibility } from '@/lib/models/LibraryVisibility';
+import { chunkedStorage } from '@/lib/library/chunked-storage';
 import type { IUser } from '@/lib/models/User';
 import {
   fakeIntegrations,
@@ -88,8 +87,7 @@ describe('GET /api/library/[id]/items enrichment preservation', () => {
   it('preserves prior enrichment for items beyond the batch limit on refresh', async () => {
     const existingItems = Array.from({ length: 110 }, (_, i) => makeEnrichedItem(i + 1));
 
-    await LibraryCache.create({
-      plexMachineId: 'machine-1',
+    await chunkedStorage.writeLibrary('machine-1', {
       libraryId: 'lib-1',
       libraryName: 'Movies',
       mediaType: 'movie',
@@ -117,7 +115,7 @@ describe('GET /api/library/[id]/items enrichment preservation', () => {
 
     expect(tmdbSearches(sent)).toEqual([]);
 
-    const cache = await LibraryCache.findOne({ libraryId: 'lib-1' });
+    const [cache] = await chunkedStorage.readLibraries('machine-1', ['lib-1']);
     expect(cache?.items[54].tmdbId).toBe('1055');
     expect(cache?.items[109].tmdbId).toBe('1110');
     expect(cache?.items[54].contentRating).toBe('PG-13');
@@ -133,8 +131,7 @@ describe('GET /api/library/[id]/items enrichment preservation', () => {
 
     const allItems = [...unmatchableItems, ...newItems];
 
-    await LibraryCache.create({
-      plexMachineId: 'machine-1',
+    await chunkedStorage.writeLibrary('machine-1', {
       libraryId: 'lib-1',
       libraryName: 'Movies',
       mediaType: 'movie',
@@ -160,23 +157,31 @@ describe('GET /api/library/[id]/items enrichment preservation', () => {
     const body = await res.json();
     const enrichedNewItem = body.items.find((item: ILibraryItem) => item.plexId === '100');
     expect(enrichedNewItem).toMatchObject({ contentRating: 'PG', studio: 'New Studio' });
-    const cache = await LibraryCache.findOne({ libraryId: 'lib-1' });
+    const [cache] = await chunkedStorage.readLibraries('machine-1', ['lib-1']);
     expect(cache?.items.find((item) => item.plexId === '100')?.tmdbId).toBe('2000');
+  });
+
+  it('syncs a library whose Plex listing has a title without a name', async () => {
+    fakePlexAndTmdb([makePlexItem(1), { plexId: '2', title: '' }]);
+
+    const res = await getLibraryItems(new NextRequest('http://localhost/api/library/lib-1/items') as never, {
+      params: Promise.resolve({ id: 'lib-1' }),
+    });
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).items.map((item: ILibraryItem) => item.title)).toEqual(['Movie 1', '']);
   });
 
   it('serves cached items as plain, tokenless items', async () => {
     const expiresAt = new Date(Date.now() + 86400000);
     // Cached before tokenless image paths, and already synced for this user.
-    await LibraryVisibility.create({
-      userId: user._id,
-      plexMachineId: 'machine-1',
+    await chunkedStorage.writeVisibility('machine-1', user._id.toString(), {
       libraryId: 'lib-1',
       plexIds: ['1'],
       lastSyncedAt: new Date(),
       expiresAt,
     });
-    await LibraryCache.create({
-      plexMachineId: 'machine-1',
+    await chunkedStorage.writeLibrary('machine-1', {
       libraryId: 'lib-1',
       libraryName: 'Movies',
       mediaType: 'movie',

@@ -17,8 +17,11 @@ import {
   TEST_PLEX_SERVER,
   TMDB,
 } from '../helpers/fake-integrations';
-import { LibraryCache, type ILibraryItem } from '@/lib/models/LibraryCache';
+import type { ILibraryItem } from '@/lib/models/LibraryCache';
+import { LibraryCache } from '@/lib/models/LibraryCache';
 import { LibraryVisibility } from '@/lib/models/LibraryVisibility';
+import { LibraryChunk } from '@/lib/models/LibraryChunk';
+import { chunkedStorage } from '@/lib/library/chunked-storage';
 import type { IUser } from '@/lib/models/User';
 
 import { GET as itemsGet } from '@/app/api/library/[id]/items/route';
@@ -193,8 +196,7 @@ describe('Library visibility follows each user\'s own Plex view', () => {
 
   it('rebuilds each user\'s view from Plex on upgrade, never serving a cache filled before visibility sets existed', async () => {
     // An install upgraded from a single shared cache that the Admin's view filled.
-    await LibraryCache.create({
-      plexMachineId: 'machine-1',
+    await chunkedStorage.writeLibrary('machine-1', {
       libraryId: 'lib-1',
       libraryName: 'Movies',
       mediaType: 'movie',
@@ -314,8 +316,8 @@ describe('A restriction the Admin tightens in Plex reaches the Friend within the
     expect(await poolCount()).toMatchObject({ totalItems: 1 });
 
     expect(await LibraryVisibility.findOne({ userId: admin._id.toString() }).lean()).toEqual(adminSet);
-    const shared = await LibraryCache.findOne({ libraryId: 'lib-1' }).lean();
-    expect(titles(shared!.items)).toEqual(titles(ADMIN_VIEW));
+    const [shared] = await chunkedStorage.readLibraries('machine-1', ['lib-1']);
+    expect(titles(shared.items)).toEqual(titles(ADMIN_VIEW));
 
     await signInAs(admin);
     expect(await poolCount()).toMatchObject({ totalItems: ADMIN_VIEW.length });
@@ -418,6 +420,22 @@ describe('A restriction the Admin tightens in Plex reaches the Friend within the
     release();
     await slowSync;
     expect(await count).toMatchObject({ totalItems: TIGHTENED_VIEW.length });
+  });
+
+  it("resyncs when MongoDB's TTL monitor removed expired chunks before their headers", async () => {
+    await signInAs(admin);
+    await loadItems();
+    await signInAs(friend);
+    await loadItems();
+
+    // Everything expires; the TTL monitor deletes the chunks first and the headers later.
+    advance(24 * 60 * 60 * 1000 + 1);
+    await LibraryChunk.deleteMany({});
+
+    // The Friend's sync reads the expired library and the Admin's expired set.
+    expect(titles((await loadItems()).items)).toEqual(titles(FRIEND_VIEW));
+    await signInAs(admin);
+    expect(titles((await loadItems()).items)).toEqual(titles(ADMIN_VIEW));
   });
 
   it.each(['unreachable', 'failing'] as const)("serves no title Plex has not confirmed for the Friend once the bound has passed while Plex is %s", async (listing) => {
