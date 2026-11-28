@@ -128,6 +128,48 @@ describe('completePlexLogin', () => {
     expect(await User.countDocuments({ isApproved: true })).toBe(1);
   });
 
+  it('lets two overlapping first-run sign-ins by the same account both succeed as the Admin', async () => {
+    // A record left by an earlier attempt, so both sign-ins update the same user.
+    await User.create({ plexUserId: ACCOUNT.id, plexUsername: ACCOUNT.username, isAdmin: false, isApproved: false });
+    let listed = 0;
+    let releaseListings: () => void = () => {};
+    const bothListing = new Promise<void>((resolve) => (releaseListings = resolve));
+    const plexTv = fakePlexTv({
+      account: ACCOUNT,
+      servers: [{ name: 'Home', clientIdentifier: 'machine-1', owned: true, uri: TEST_PLEX_SERVER }],
+    });
+    fakeIntegrations(async (request) => {
+      if (request.url.pathname === '/api/v2/resources') {
+        if (++listed === 2) releaseListings();
+        await bothListing;
+      }
+      return plexTv(request);
+    });
+
+    const results = await Promise.all([completePlexLogin('first-poll'), completePlexLogin('second-poll')]);
+
+    expect(results.map((r) => r.success)).toEqual([true, true]);
+    const user = await User.findOne({ plexUserId: ACCOUNT.id });
+    expect(user).toMatchObject({ isAdmin: true, isApproved: true });
+    expect(String((await getOrCreateSettings()).adminUserId)).toBe(String(user?._id));
+  });
+
+  it('keeps the Admin when the setup claim landed but reported an error', async () => {
+    await getOrCreateSettings();
+    const updateOne = Settings.updateOne.bind(Settings);
+    const claimSpy = vi.spyOn(Settings, 'updateOne').mockImplementation((async (filter: never, update: never) => {
+      const result = await updateOne(filter, update);
+      if ('setupComplete' in filter) throw new Error('acknowledgement lost');
+      return result;
+    }) as never);
+
+    const result = await completePlexLogin('first-run-token');
+    claimSpy.mockRestore();
+
+    expect(result).toMatchObject({ success: true, user: { isAdmin: true } });
+    expect(await User.findOne({ plexUserId: ACCOUNT.id })).toMatchObject({ isAdmin: true, isApproved: true });
+  });
+
   it('allows a configured, approved non-admin user to log in', async () => {
     await seedConfiguredSettings();
     const settings = await getOrCreateSettings();
