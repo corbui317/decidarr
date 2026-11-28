@@ -91,6 +91,41 @@ describe('completePlexLogin', () => {
     saveSpy.mockRestore();
   });
 
+  it('makes only one of two concurrent first-run sign-ins the Admin', async () => {
+    const accounts: Record<string, { account: typeof ACCOUNT; server: FakePlexServer }> = {
+      'token-a': {
+        account: { ...ACCOUNT, id: 'owner-a', username: 'ownera' },
+        server: { clientIdentifier: 'machine-a', owned: true, uri: TEST_PLEX_SERVER },
+      },
+      'token-b': {
+        account: { ...ACCOUNT, id: 'owner-b', username: 'ownerb' },
+        server: { clientIdentifier: 'machine-b', owned: true, uri: TEST_PLEX_SERVER },
+      },
+    };
+    // Both sign-ins have read the settings before either lists its servers.
+    let listed = 0;
+    let releaseListings: () => void = () => {};
+    const bothListing = new Promise<void>((resolve) => (releaseListings = resolve));
+    fakeIntegrations(async (request) => {
+      const signIn = accounts[request.headers.get('X-Plex-Token') ?? ''];
+      if (request.url.pathname === '/api/v2/resources') {
+        if (++listed === 2) releaseListings();
+        await bothListing;
+      }
+      return fakePlexTv({ account: signIn?.account, servers: signIn ? [signIn.server] : [] })(request);
+    });
+
+    const results = await Promise.all([completePlexLogin('token-a'), completePlexLogin('token-b')]);
+
+    expect(results.filter((r) => r.success)).toHaveLength(1);
+    const admins = await User.find({ isAdmin: true });
+    expect(admins).toHaveLength(1);
+    const settings = await getOrCreateSettings();
+    expect(String(settings.adminUserId)).toBe(String(admins[0]._id));
+    expect(settings.plexMachineId).toBe(admins[0].plexUserId === 'owner-a' ? 'machine-a' : 'machine-b');
+    expect(await User.countDocuments({ isApproved: true })).toBe(1);
+  });
+
   it('allows a configured, approved non-admin user to log in', async () => {
     await seedConfiguredSettings();
     const settings = await getOrCreateSettings();
