@@ -1,8 +1,11 @@
-import { Types } from 'mongoose';
+import { Types, type AnyBulkWriteOperation } from 'mongoose';
 import { LibraryCache, type ILibraryItem } from '@/lib/models/LibraryCache';
 import { LibraryChunk, type ILibraryChunk } from '@/lib/models/LibraryChunk';
 import { LibraryVisibility } from '@/lib/models/LibraryVisibility';
+import { createLogger } from '@/lib/logger';
 import type { LibraryStorage } from './storage';
+
+const logger = createLogger('LibraryStorage');
 
 /**
  * shortcut: a count, not a byte budget. A chunk stays under MongoDB's 16 MB document limit
@@ -17,17 +20,21 @@ type ChunkField = 'items' | 'plexIds';
 interface ChunkedHeader {
   generation?: Types.ObjectId;
   chunks?: number;
+  expiresAt: Date;
 }
 
 /** Stores `values` as the chunks of a new generation, which no header names yet. */
 async function writeChunks(field: ChunkField, values: unknown[], expiresAt: Date) {
   const generation = new Types.ObjectId();
-  const chunks = [];
+  const writes: AnyBulkWriteOperation<ILibraryChunk>[] = [];
   for (let start = 0; start < values.length; start += CHUNK_SIZE) {
-    chunks.push({ generation, index: chunks.length, expiresAt, [field]: values.slice(start, start + CHUNK_SIZE) });
+    // An update, like the embedded adapter's, casts the values without validating them.
+    const filter = { generation, index: writes.length };
+    const update = { $set: { expiresAt, [field]: values.slice(start, start + CHUNK_SIZE) } };
+    writes.push({ updateOne: { filter, update, upsert: true } });
   }
-  await LibraryChunk.insertMany(chunks);
-  return { generation, chunks: chunks.length };
+  if (writes.length > 0) await LibraryChunk.bulkWrite(writes);
+  return { generation, chunks: writes.length };
 }
 
 async function dropGeneration(generation: Types.ObjectId | undefined): Promise<void> {
@@ -45,7 +52,10 @@ async function readChunked<H extends ChunkedHeader>(
 ): Promise<{ header: H; values: unknown[] }[]> {
   for (let attempt = 0; attempt < READ_ATTEMPTS; attempt++) {
     // A header without a generation predates chunked storage; upgradeLibraryStorage converts it.
-    const headers = (await find()).filter((header) => header.generation);
+    // An expired one reads as absent, so the store resyncs: the TTL monitor may delete its
+    // chunks first, and missing chunks then do not mean a concurrent replacement.
+    const now = Date.now();
+    const headers = (await find()).filter((header) => header.generation && header.expiresAt.getTime() > now);
     const chunks = await LibraryChunk.find({ generation: { $in: headers.map((header) => header.generation) } })
       .sort({ index: 1 })
       .lean<ILibraryChunk[]>();
@@ -145,12 +155,21 @@ export async function upgradeLibraryStorage(): Promise<void> {
   ];
   for (const [collection, field, filter] of embedded) {
     for await (const header of collection.find({ ...filter, [field]: { $exists: true }, generation: { $exists: false } })) {
-      const written = await writeChunks(field, header[field], header.expiresAt);
-      const { modifiedCount } = await collection.updateOne(
-        { _id: header._id, generation: { $exists: false } },
-        { $set: written, $unset: { [field]: '' } }
-      );
-      if (modifiedCount === 0) await dropGeneration(written.generation);
+      try {
+        const written = await writeChunks(field, header[field], header.expiresAt);
+        const { modifiedCount } = await collection.updateOne(
+          { _id: header._id, generation: { $exists: false } },
+          { $set: written, $unset: { [field]: '' } }
+        );
+        if (modifiedCount === 0) await dropGeneration(written.generation);
+      } catch (error) {
+        // Without it, the next read of that library or set syncs it from Plex again.
+        logger.warn('Dropped a cached library entry that could not be converted', {
+          libraryId: header.libraryId,
+          error: (error as Error).message,
+        });
+        await collection.deleteOne({ _id: header._id });
+      }
     }
   }
 }

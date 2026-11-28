@@ -33,13 +33,13 @@ describe('Chunked library storage', () => {
     await chunkedStorage.writeLibrary(SERVER, library(before));
 
     // The next write stalls after storing its chunks, before the header names them.
-    const insertMany = LibraryChunk.insertMany.bind(LibraryChunk);
+    const bulkWrite = LibraryChunk.bulkWrite.bind(LibraryChunk);
     let release!: () => void;
     let stored!: () => void;
     const stalled = new Promise<void>((resolve) => (release = resolve));
     const reached = new Promise<void>((resolve) => (stored = resolve));
-    vi.spyOn(LibraryChunk, 'insertMany').mockImplementationOnce((async (docs: never) => {
-      const result = await insertMany(docs);
+    vi.spyOn(LibraryChunk, 'bulkWrite').mockImplementationOnce((async (writes: never) => {
+      const result = await bulkWrite(writes);
       stored();
       await stalled;
       return result;
