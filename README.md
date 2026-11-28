@@ -233,6 +233,7 @@ Upgrading to v2:
 - Everyone is signed out of the web app once and signs in again with Plex.
 - Stored credentials are re-encrypted automatically; any that cannot be read are kept and listed under Settings > Integrations for re-entry.
 - A single-user install (from before Decidarr had users) becomes the Admin's: the Plex account that owns the configured Plex server signs in and keeps its watch history, spin history and preferences.
+- Any Tautulli play stored before it could be verified against your own Plex user id is dropped; one you marked watched by hand is kept as your own manual mark.
 
 ## Security
 
