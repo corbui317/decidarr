@@ -400,6 +400,10 @@ async function migrate(): Promise<void> {
           { userId: LEGACY_USER_ID },
           { $set: { userId: admin._id } }
         );
+        await SpinHistoryEntry.updateMany(
+          { userId: LEGACY_USER_ID },
+          { $set: { userId: admin._id } }
+        );
 
         await adoptLegacyLibraries(settings.plexMachineId || 'unknown', LEGACY_USER_ID);
 

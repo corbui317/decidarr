@@ -87,6 +87,7 @@ Production code has no E2E branch for Plex.
 The upgrade spec writes a pre-`DECIDARR_SECRET` install (CryptoJS ciphertext, master key derived from `MONGODB_URI`) straight into the E2E MongoDB.
 It then calls `POST /api/test/restart`, which boots that data the way a restart after the upgrade would, so the secret migration runs before the next request.
 The seed data comes from `tests/helpers/legacy-install-seed.ts`, which the Vitest upgrade test (`tests/api/legacy-upgrade.test.ts`) shares.
+Its `seedSingleUserInstall` writes an install from before Decidarr had users: no user documents, only the settings-level Plex token, and data under the single-user owner id.
 No application code imports it, and the restart route answers 404 in production.
 
 ## Lint, typecheck, and build
