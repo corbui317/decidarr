@@ -18,12 +18,12 @@ import { PlexService } from '@/lib/services/plex';
 import { TMDbService } from '@/lib/services/tmdb';
 import { enrichWithOverseerr } from '@/lib/services/overseerr-sync';
 import { createLogger } from '@/lib/logger';
-import { embeddedStorage } from './embedded-storage';
+import { chunkedStorage } from './chunked-storage';
 import type { LibraryStorage, StoredLibrary, VisibleSet } from './storage';
 
 const logger = createLogger('LibraryStore');
 
-const storage: LibraryStorage = embeddedStorage;
+const storage: LibraryStorage = chunkedStorage;
 
 /** The storage key for the configured Plex server. */
 function serverOf(access: LibraryAccess): string {
