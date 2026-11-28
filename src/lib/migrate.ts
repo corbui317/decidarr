@@ -97,10 +97,13 @@ async function migrateTokenizedMediaUrls(): Promise<void> {
 
 /**
  * A Plex user id a sign-in actually wrote, not a legacy-migration placeholder (issue #60).
- * Matches the convention `isUnboundAdmin` in auth-login.ts checks the same two prefixes by.
+ * A real sign-in always writes `String(data.id)` from plex.tv, which is digits, so a
+ * prefix check alone is not enough: the legacy migration can also look an existing admin
+ * up by a bare Plex username (no prefix) when the install's machine id is not yet known,
+ * and that carries no digits to verify a Tautulli play against either.
  */
 function isKnownPlexUserId(plexUserId: string): boolean {
-  return !plexUserId.startsWith('migrated-') && !plexUserId.startsWith('legacy-');
+  return /^\d+$/.test(plexUserId);
 }
 
 /**

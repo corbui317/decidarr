@@ -88,8 +88,8 @@ export interface FakePlexAccount {
   thumb?: string;
 }
 
-/** The plex.tv account the E2E and upgrade fakes sign in as. */
-export const FAKE_PLEX_ACCOUNT: FakePlexAccount = { id: 'e2e-user', username: 'e2euser', email: 'e2e@example.com' };
+/** The plex.tv account the E2E and upgrade fakes sign in as; a real account id is always digits. */
+export const FAKE_PLEX_ACCOUNT: FakePlexAccount = { id: '1000042', username: 'e2euser', email: 'e2e@example.com' };
 
 export interface FakePlexServer {
   name?: string;
