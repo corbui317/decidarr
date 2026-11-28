@@ -24,7 +24,10 @@
 ## Seam
 
 All library reads and writes go through the library item store (`itemsFor`, `facets`, `syncLibrary`), which reaches storage only through the `LibraryStorage` interface in `src/lib/library/storage.ts`.
-The embedded adapter (`src/lib/library/embedded-storage.ts`) is the only implementation.
+The chunked adapter (`src/lib/library/chunked-storage.ts`) is the only implementation.
+It replaced the embedded adapter (issue #59), which failed above about 25,000 titles on the 16 MB document limit.
+Each library's items and each user's visible keys are stored as chunks of 1,000 in `LibraryChunk`, published by pointing the `LibraryCache` or `LibraryVisibility` header at a new generation in one update.
+The size limit described below no longer applies; the indexed server-side filtering this spec adds is still open.
 This spec adds a normalized adapter behind that interface; the routes listed below no longer read `LibraryCache` themselves and need no change.
 
 ## Implementation Snapshot
