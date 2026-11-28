@@ -277,8 +277,8 @@ export async function completePlexLogin(
     // Setup is claimed in one conditional write, so of two first sign-ins racing each other
     // only one becomes the Admin. The user was saved as Admin above and there is no
     // transaction across the two documents (Mongo here is not a replica set), so a claim
-    // that fails or is lost rolls the user's flags back: a failed setup must not leave a
-    // stale Admin flag behind (spec #18 story 40).
+    // that fails or is lost to another account rolls the user's flags back: a failed setup
+    // must not leave a stale Admin flag behind (spec #18 story 40).
     let claimed = false;
     let claimError: unknown;
     try {
@@ -300,6 +300,12 @@ export async function completePlexLogin(
       claimed = result.modifiedCount === 1;
     } catch (err) {
       claimError = err;
+    }
+    if (!claimed) {
+      // An overlapping sign-in by this same account (a second poll) may have claimed setup
+      // already, or this claim landed but its reply was lost: then this user is the Admin.
+      const stored = await Settings.findById(SETTINGS_ID, { adminUserId: 1, setupComplete: 1 }).lean();
+      claimed = !!stored?.setupComplete && String(stored.adminUserId) === String(user._id);
     }
     if (!claimed) {
       await User.updateOne({ _id: user._id }, { $set: { isAdmin: false, isApproved: false } });
