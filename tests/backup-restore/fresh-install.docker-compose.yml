@@ -1,0 +1,10 @@
+services:
+  decidarr:
+    image: alpine:3
+    command: ["sleep", "infinity"]
+    depends_on:
+      - mongo
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017"
