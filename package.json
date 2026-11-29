@@ -17,6 +17,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:backup-restore": "vitest run --config vitest.backup-restore.config.ts",
     "verify:pwa": "node scripts/verify-pwa-origin.mjs",
     "mobile:start": "npm run start --workspace=@decidarr/mobile",
     "mobile:typecheck": "npm run typecheck --workspace=@decidarr/mobile",
