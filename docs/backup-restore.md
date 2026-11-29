@@ -107,6 +107,7 @@ To go back: remove the fresh install's containers and volume, return to the old 
   v2 defaults it to `false`.
   If your Plex, Tautulli or Overseerr server is on your LAN or the same host, add `DECIDARR_ALLOW_PRIVATE_URLS=true` to the restored `.env` (or the server will stop being reachable after the restore).
   Check the restored `.env` against the current [Environment Variables](../README.md#environment-variables) table for any other new setting (for example `TRUST_PROXY`) your old install never had a chance to set.
+  After editing `.env`, run `docker compose up -d` so the change actually takes effect; editing the file alone does not restart the container.
 
 ## If the old `.env` is missing something v2 needs
 

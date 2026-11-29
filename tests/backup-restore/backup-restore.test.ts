@@ -229,7 +229,7 @@ describe('backup and restore', () => {
       expect(result.stderr + result.stdout).toMatch(/SAME volume/);
     });
 
-    test('setting up a fresh install, with data the restore must fully replace', () => {
+    test('setting up a fresh install, with data the restore must fully replace', async () => {
       // docker-compose.yml fixes container names, so the old install's containers must
       // be removed (not merely stopped) before the fresh one's can use those names -
       // exactly the documented order in docs/backup-restore.md. Its volume (and so the
@@ -250,6 +250,27 @@ describe('backup and restore', () => {
         }
       }
       expect(ok).toBe(true);
+
+      // A completed fresh setup (settings, an Admin) and a fresh-only collection, so the
+      // later restore has fresh data to actually replace: "no mix of fresh and restored
+      // data" is unproven without this.
+      const mongoPort = freshInstall.hostPort('mongo', 27017);
+      await withMongo(`mongodb://127.0.0.1:${mongoPort}/decidarr`, async () => {
+        const freshAdmin = await User.create({
+          plexUserId: '9999999',
+          plexUsername: 'freshadmin',
+          isAdmin: true,
+          isApproved: true,
+          sessionVersion: 0,
+          preferences: { theme: 'light' },
+        });
+        await Settings.findByIdAndUpdate(
+          'app-settings',
+          { setupComplete: true, adminUserId: freshAdmin._id, plexUsername: 'freshadmin' },
+          { upsert: true }
+        );
+        await mongoose.connection.db!.collection('freshonlymarker').insertOne({ marker: true });
+      });
     }, 60000);
 
     test('restore.sh refuses a corrupt backup without touching the fresh install', () => {
@@ -292,6 +313,12 @@ describe('backup and restore', () => {
       process.env.DECIDARR_SECRET = OLD_SECRET;
       try {
         await withMongo(`mongodb://127.0.0.1:${mongoPort}/decidarr`, async () => {
+          // No mix of fresh and restored data: the fresh-only collection and the fresh
+          // install's own Admin (seeded before the restore) are both gone.
+          const names = (await mongoose.connection.db!.listCollections().toArray()).map((c) => c.name);
+          expect(names).not.toContain('freshonlymarker');
+          expect(await User.findOne({ plexUsername: 'freshadmin' })).toBeNull();
+
           // Users: the single-user install becomes the Admin's.
           const admin = await User.findOne({ plexUsername: 'e2euser', isAdmin: true });
           expect(admin).toBeTruthy();

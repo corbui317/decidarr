@@ -16,7 +16,7 @@
 # use); this still counts as explicit confirmation because it is passed
 # deliberately on the command line.
 
-set -euo pipefail
+set -Eeuo pipefail
 umask 077
 
 usage() {
@@ -81,7 +81,15 @@ if [ "$FRESH_VOLUME" = "$BACKUP_VOLUME" ]; then
   exit 1
 fi
 
-BACKUP_SECRET=$(grep -E '^DECIDARR_SECRET=' "$BACKUP_ENV" | tail -n1 | cut -d= -f2-)
+# The fresh install's own COMPOSE_PROJECT_NAME (if it set one, to get a project name
+# other than the one its directory would default to), captured before .env is
+# touched, so restoring .env can never drop it and leave a later plain `docker
+# compose` command resolving to a different project (and so a different volume).
+FRESH_PROJECT_NAME_LINE=$(grep -E '^COMPOSE_PROJECT_NAME=' "$INSTALL_DIR/.env" || true)
+
+BACKUP_SECRET_LINES=$(grep -E '^DECIDARR_SECRET=' "$BACKUP_ENV" || true)
+BACKUP_SECRET=$(printf '%s\n' "$BACKUP_SECRET_LINES" | tail -n1)
+BACKUP_SECRET=${BACKUP_SECRET#DECIDARR_SECRET=}
 if [ -z "$BACKUP_SECRET" ] || [ ${#BACKUP_SECRET} -lt 32 ]; then
   echo "error: the backup's .env has no DECIDARR_SECRET of at least 32 characters." >&2
   echo "The app refuses to start without one. Add a DECIDARR_SECRET to $BACKUP_ENV (openssl rand -hex 32)" >&2
@@ -147,9 +155,12 @@ echo "Restoring configuration..."
 FRESH_ENV_BACKUP="$INSTALL_DIR/.env.pre-restore.$(date +%s)"
 cp "$INSTALL_DIR/.env" "$FRESH_ENV_BACKUP"
 chmod 600 "$FRESH_ENV_BACKUP"
-# COMPOSE_PROJECT_NAME is dropped: this install keeps the project identity it
-# already has, never the old install's.
+# The old install's COMPOSE_PROJECT_NAME (if any) is dropped: this install keeps
+# its OWN project identity, captured above, never the old one's.
 grep -v -E '^COMPOSE_PROJECT_NAME=' "$BACKUP_ENV" > "$INSTALL_DIR/.env" || true
+if [ -n "$FRESH_PROJECT_NAME_LINE" ]; then
+  printf '%s\n' "$FRESH_PROJECT_NAME_LINE" >> "$INSTALL_DIR/.env"
+fi
 chmod 600 "$INSTALL_DIR/.env"
 
 echo "Starting the app..."
@@ -169,6 +180,17 @@ if [ "$UP" -ne 1 ]; then
   echo >&2
   echo "error: the app did not answer after starting. Check its logs (docker compose logs decidarr)." >&2
   echo "The fresh install's previous .env was kept at $FRESH_ENV_BACKUP. The backup at $BACKUP_DIR is intact." >&2
+  exit 1
+fi
+
+# The app answering 200 does not by itself mean the data upgrade succeeded: src/lib/db.ts
+# logs a migration failure and carries on rather than fail the request.
+if compose logs decidarr 2>&1 | grep -q 'Migration error during connection'; then
+  echo >&2
+  echo "error: the app is answering, but its startup migration failed (see 'Migration error" >&2
+  echo "during connection' in: docker compose logs decidarr). The restored data may not be in" >&2
+  echo "the current format. The fresh install's previous .env was kept at $FRESH_ENV_BACKUP." >&2
+  echo "The backup at $BACKUP_DIR is intact." >&2
   exit 1
 fi
 
