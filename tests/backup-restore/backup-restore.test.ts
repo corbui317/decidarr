@@ -21,6 +21,7 @@ import {
   LEGACY_PLAINTEXT,
 } from '../helpers/legacy-install-seed';
 import { legacyMasterKeyFor } from '@/lib/secrets';
+import { findCredentialsNeedingReentry } from '@/lib/migrate';
 import { Settings } from '@/lib/models/Settings';
 import { User } from '@/lib/models/User';
 import { WatchedItem } from '@/lib/models/WatchedItem';
@@ -43,6 +44,17 @@ function sh(cmd: string, args: string[], opts: { cwd?: string; input?: Buffer; a
     );
   }
   return result;
+}
+
+/** mongod can take a moment to accept connections after its container starts. */
+function waitForMongo(composeDir: string): void {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const cid = sh('docker', ['compose', '--project-directory', composeDir, 'ps', '-q', 'mongo']).stdout.trim();
+    const result = sh('docker', ['exec', cid, 'mongosh', '--quiet', '--eval', '1'], { allowFailure: true });
+    if (result.status === 0) return;
+    spawnSync('sleep', ['0.5']);
+  }
+  throw new Error(`mongod in ${composeDir} never became reachable`);
 }
 
 async function withMongo<T>(uri: string, fn: () => Promise<T>): Promise<T> {
@@ -126,12 +138,116 @@ function createPlainMongo(label: string, env: Record<string, string>) {
     sh('docker', ['compose', '--project-directory', dir, ...args], opts);
   compose(['up', '-d', 'mongo']);
 
+  function hostPort(service: string, containerPort: number): string {
+    const result = compose(['port', service, String(containerPort)]);
+    return result.stdout.trim().split(':').pop()!;
+  }
+
   function down() {
     compose(['down', '-v', '--timeout', '5'], { allowFailure: true });
     rmSync(dir, { recursive: true, force: true });
   }
 
-  return { dir, down };
+  return { dir, hostPort, down };
+}
+
+/**
+ * A fresh install whose "decidarr" service is a trivial Node HTTP server, not the real
+ * app: it always answers 200 on /api/settings/status, and additionally logs the exact
+ * "Migration error during connection" line the real app would log, but only while a
+ * marker file exists in its `control-data` named volume. That volume (not a host bind
+ * mount, so it needs no host path Docker Desktop/colima shares into the VM) survives
+ * `--force-recreate`, letting a test flip the container's logged behavior between
+ * restore.sh runs without touching .env at all.
+ *
+ * Used where a test needs restore.sh to fully complete (app answers, logs checked)
+ * without needing the real app image or a real migration bug.
+ */
+function createFakeAppInstall(label: string, env: Record<string, string>) {
+  const dir = mkdtempSync(path.join(tmpdir(), `decidarr-${label}-`));
+  const serverScript =
+    "if(require('fs').existsSync('/control/fail'))" +
+    "console.error('[ERROR] [DB] Migration error during connection {}');" +
+    "require('http').createServer((q,r)=>{r.writeHead(200);r.end('ok')}).listen(3000)";
+  writeFileSync(
+    path.join(dir, 'docker-compose.yml'),
+    [
+      'services:',
+      '  decidarr:',
+      '    image: node:24-alpine',
+      `    command: ["node", "-e", "${serverScript}"]`,
+      '    volumes:',
+      '      - control-data:/control',
+      '    depends_on: [mongo]',
+      '  mongo:',
+      '    image: mongo:7',
+      '    ports:',
+      '      - "27017"',
+      '    volumes:',
+      '      - mongo-data:/data/db',
+      'volumes:',
+      '  mongo-data:',
+      '  control-data:',
+      '',
+    ].join('\n')
+  );
+  writeFileSync(path.join(dir, '.env'), Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\n') + '\n');
+
+  const compose = (args: string[], opts: { allowFailure?: boolean } = {}) =>
+    sh('docker', ['compose', '--project-directory', dir, ...args], opts);
+
+  function hostPort(service: string, containerPort: number): string {
+    const result = compose(['port', service, String(containerPort)]);
+    return result.stdout.trim().split(':').pop()!;
+  }
+
+  function controlVolumeName(): string {
+    const cid = compose(['ps', '-q', 'decidarr']).stdout.trim();
+    return sh('docker', [
+      'inspect',
+      cid,
+      '--format',
+      '{{ range .Mounts }}{{ if eq .Destination "/control" }}{{ .Name }}{{ end }}{{ end }}',
+    ]).stdout.trim();
+  }
+
+  function setFailMigration(fail: boolean): void {
+    const volume = controlVolumeName();
+    sh('docker', [
+      'run', '--rm', '-v', `${volume}:/control`, 'node:24-alpine',
+      'sh', '-c', fail ? 'touch /control/fail' : 'rm -f /control/fail',
+    ]);
+  }
+
+  function down() {
+    compose(['down', '-v', '--timeout', '5'], { allowFailure: true });
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  return { dir, compose, hostPort, setFailMigration, down };
+}
+
+/** A minimal, valid backup.sh backup: just enough data for restore.sh to accept it. */
+function createMinimalBackup(label: string, secret: string) {
+  const source = createPlainMongo(`${label}-source`, { DECIDARR_SECRET: secret });
+  try {
+    waitForMongo(source.dir);
+    const cid = sh('docker', ['compose', '--project-directory', source.dir, 'ps', '-q', 'mongo']).stdout.trim();
+    sh('docker', [
+      'exec',
+      cid,
+      'mongosh',
+      'decidarr',
+      '--quiet',
+      '--eval',
+      'db.settings.insertOne({_id: "app-settings", setupComplete: true})',
+    ]);
+    const backupDir = path.join(mkdtempSync(path.join(tmpdir(), `decidarr-${label}-backup-`)), 'backup');
+    sh('bash', [backupScript, source.dir, backupDir]);
+    return backupDir;
+  } finally {
+    source.down();
+  }
 }
 
 describe('backup and restore', () => {
@@ -412,5 +528,210 @@ describe('backup and restore', () => {
         expect(orphan!.userId.toString()).toBe(SINGLE_USER_OWNER_ID);
       });
     }, 60000);
+  });
+
+  describe('restore.sh: ERR trap fires for a failure inside compose()', () => {
+    test('a forced failure after the drop prints the partial-state message, not nothing', () => {
+      // Reproduces the exact bug: `set -euo pipefail` (no errtrace) never ran this trap
+      // for a failure raised through the compose() function, so a broken run exited with
+      // no message at all. A corrupted copy of the drop's mongosh script forces a failure
+      // at that exact point without needing a real mongorestore failure.
+      const broken = path.join(mkdtempSync(path.join(tmpdir(), 'decidarr-broken-restore-')), 'restore.sh');
+      const original = readFileSync(restoreScript, 'utf8');
+      expect(original).toContain('dropDatabase());');
+      writeFileSync(broken, original.replace('dropDatabase());', 'dropDatabase()); FORCE_FAILURE((('));
+
+      const fresh = createFakeAppInstall('trap-fresh', { DECIDARR_SECRET: FRESH_SECRET });
+      const backupDir = createMinimalBackup('trap', OLD_SECRET);
+      try {
+        fresh.compose(['up', '-d']);
+        waitForMongo(fresh.dir);
+        const result = sh('bash', [broken, backupDir, fresh.dir, '--yes'], { allowFailure: true });
+        expect(result.status).not.toBe(0);
+        expect(result.stdout + result.stderr).toMatch(/restore failed after the fresh database was dropped/);
+        expect(result.stdout + result.stderr).toMatch(/backup .* is intact/);
+      } finally {
+        fresh.down();
+        rmSync(path.dirname(backupDir), { recursive: true, force: true });
+        rmSync(path.dirname(broken), { recursive: true, force: true });
+      }
+    }, 60000);
+  });
+
+  describe('restore.sh: the backup must carry a usable DECIDARR_SECRET', () => {
+    let fresh: ReturnType<typeof createPlainMongo>;
+    let goodBackupDir: string;
+    let freshMongoUri: string;
+
+    beforeAll(async () => {
+      fresh = createPlainMongo('secret-check-fresh', { DECIDARR_SECRET: FRESH_SECRET });
+      goodBackupDir = createMinimalBackup('secret-check', OLD_SECRET);
+      freshMongoUri = `mongodb://127.0.0.1:${fresh.hostPort('mongo', 27017)}/decidarr`;
+      // Something to prove "changes nothing" against, beyond an empty database.
+      await withMongo(freshMongoUri, async () => {
+        await mongoose.connection.db!.collection('settings').insertOne({ _id: 'app-settings' as never, marker: 'untouched' });
+      });
+    }, 60000);
+
+    afterAll(() => {
+      fresh?.down();
+      if (goodBackupDir) rmSync(path.dirname(goodBackupDir), { recursive: true, force: true });
+    });
+
+    function withBackupEnv(contents: string, fn: (dir: string) => void) {
+      const dir = mkdtempSync(path.join(tmpdir(), 'decidarr-badsecret-'));
+      sh('cp', ['-r', goodBackupDir, path.join(dir, 'backup')]);
+      writeFileSync(path.join(dir, 'backup', '.env'), contents);
+      try {
+        fn(path.join(dir, 'backup'));
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    async function assertFreshUntouched() {
+      await withMongo(freshMongoUri, async () => {
+        const settings = await mongoose.connection.db!.collection('settings').findOne({ _id: 'app-settings' as never });
+        expect(settings?.marker).toBe('untouched');
+      });
+    }
+
+    test('no DECIDARR_SECRET line at all: exits with the message, changes nothing', async () => {
+      withBackupEnv('PORT=3100\n', (dir) => {
+        const result = sh('bash', [restoreScript, dir, fresh.dir, '--yes'], { allowFailure: true });
+        expect(result.status).not.toBe(0);
+        expect(result.stderr + result.stdout).toMatch(/DECIDARR_SECRET of at least 32 characters/);
+      });
+      await assertFreshUntouched();
+    });
+
+    test('a DECIDARR_SECRET shorter than 32 characters: exits with the message, changes nothing', async () => {
+      withBackupEnv('DECIDARR_SECRET=tooshort\n', (dir) => {
+        const result = sh('bash', [restoreScript, dir, fresh.dir, '--yes'], { allowFailure: true });
+        expect(result.status).not.toBe(0);
+        expect(result.stderr + result.stdout).toMatch(/DECIDARR_SECRET of at least 32 characters/);
+      });
+      await assertFreshUntouched();
+    });
+  });
+
+  describe("restore.sh: a fresh install's own COMPOSE_PROJECT_NAME survives a restore", () => {
+    test('a plain `docker compose` after restore still resolves to the same project and volume', () => {
+      const fresh = createFakeAppInstall('ownproject-fresh', { DECIDARR_SECRET: FRESH_SECRET });
+      const customProject = `decidarr-custom-${randomUUID().slice(0, 8)}`;
+      writeFileSync(path.join(fresh.dir, '.env'), `DECIDARR_SECRET=${FRESH_SECRET}\nCOMPOSE_PROJECT_NAME=${customProject}\n`);
+      const backupDir = createMinimalBackup('ownproject', OLD_SECRET);
+      try {
+        fresh.compose(['up', '-d']);
+        waitForMongo(fresh.dir);
+        const volumeBefore = sh('docker', [
+          'inspect',
+          sh('docker', ['compose', '--project-directory', fresh.dir, 'ps', '-q', 'mongo']).stdout.trim(),
+          '--format',
+          '{{ range .Mounts }}{{ if eq .Destination "/data/db" }}{{ .Name }}{{ end }}{{ end }}',
+        ]).stdout.trim();
+
+        const result = sh('bash', [restoreScript, backupDir, fresh.dir, '--yes']);
+        expect(result.status).toBe(0);
+
+        // Plain `docker compose`, no -p: must still resolve to the custom project, not a
+        // default one derived from the directory.
+        const ps = sh('docker', ['compose', '--project-directory', fresh.dir, 'ps', '--format', '{{.Names}}']);
+        expect(ps.stdout).toContain(`${customProject}-mongo`);
+
+        const volumeAfter = sh('docker', [
+          'inspect',
+          sh('docker', ['compose', '--project-directory', fresh.dir, 'ps', '-q', 'mongo']).stdout.trim(),
+          '--format',
+          '{{ range .Mounts }}{{ if eq .Destination "/data/db" }}{{ .Name }}{{ end }}{{ end }}',
+        ]).stdout.trim();
+        expect(volumeAfter).toBe(volumeBefore);
+        expect(volumeAfter).toContain(customProject);
+      } finally {
+        fresh.down();
+        rmSync(path.dirname(backupDir), { recursive: true, force: true });
+      }
+    }, 60000);
+  });
+
+  describe('restore.sh: a failed startup migration fails the restore, and a later clean run still succeeds', () => {
+    test('fails while the fake app logs a migration error, then succeeds once that stops', () => {
+      const fresh = createFakeAppInstall('migfail-fresh', { DECIDARR_SECRET: FRESH_SECRET });
+      const backupDir = createMinimalBackup('migfail', OLD_SECRET);
+      try {
+        fresh.compose(['up', '-d']);
+        waitForMongo(fresh.dir);
+        fresh.setFailMigration(true);
+
+        const failed = sh('bash', [restoreScript, backupDir, fresh.dir, '--yes'], { allowFailure: true });
+        expect(failed.status).not.toBe(0);
+        expect(failed.stdout + failed.stderr).toMatch(/startup migration failed/);
+
+        // The underlying problem is now fixed; --force-recreate must give the next run a
+        // clean container, not one whose logs still carry the earlier failure.
+        fresh.setFailMigration(false);
+        const retried = sh('bash', [restoreScript, backupDir, fresh.dir, '--yes']);
+        expect(retried.status).toBe(0);
+        expect(retried.stdout).toMatch(/Restore complete/);
+      } finally {
+        fresh.down();
+        rmSync(path.dirname(backupDir), { recursive: true, force: true });
+      }
+    }, 90000);
+  });
+
+  describe('restoring with a replacement secret, from origin/main-shaped data that never had one', () => {
+    test('a brand-new DECIDARR_SECRET works: nothing is lost, since this data was never keyed by it', async () => {
+      const oldInstall = createInstall('old', 'noSecret-old', {});
+      const freshInstall = createInstall('fresh', 'noSecret-fresh', { DECIDARR_SECRET: FRESH_SECRET, PORT: '0' });
+      let backupDir = '';
+      try {
+        oldInstall.compose(['up', '-d', 'mongo']);
+        const oldPort = oldInstall.hostPort('mongo', 27017);
+        await withMongo(`mongodb://127.0.0.1:${oldPort}/decidarr`, async () => {
+          await seedSingleUserInstall(mongoose.connection.db!, legacyMasterKeyFor(MONGODB_URI_IN_COMPOSE));
+        });
+
+        backupDir = path.join(mkdtempSync(path.join(tmpdir(), 'decidarr-nosecret-backup-')), 'backup');
+        sh('bash', [backupScript, oldInstall.dir, backupDir]);
+        // origin/main's .env.example ships DECIDARR_SECRET empty: confirm this backup
+        // really has no usable secret before testing what a replacement does.
+        const backupEnv = readFileSync(path.join(backupDir, '.env'), 'utf8');
+        expect(backupEnv).toMatch(/^DECIDARR_SECRET=\s*$/m);
+
+        oldInstall.stopContainers();
+        freshInstall.compose(['up', '-d']);
+        const appPort = freshInstall.hostPort('decidarr', 3000);
+        const deadline = Date.now() + 30000;
+        while (Date.now() < deadline) {
+          if (spawnSync('curl', ['-sf', `http://127.0.0.1:${appPort}/api/settings/status`]).status === 0) break;
+        }
+
+        // A brand-new secret, never referenced anywhere else in this test.
+        const replacementSecret = `replacement-secret-${randomUUID()}`.padEnd(32, '0');
+        writeFileSync(path.join(backupDir, '.env'), `DECIDARR_SECRET=${replacementSecret}\n`);
+
+        const result = sh('bash', [restoreScript, backupDir, freshInstall.dir, '--yes']);
+        expect(result.status).toBe(0);
+
+        const mongoPort = freshInstall.hostPort('mongo', 27017);
+        process.env.DECIDARR_SECRET = replacementSecret;
+        try {
+          await withMongo(`mongodb://127.0.0.1:${mongoPort}/decidarr`, async () => {
+            const settings = await Settings.findById('app-settings');
+            // Decrypts fine under the brand-new secret: this data was always keyed by
+            // MONGODB_URI (identical in both installs), never by DECIDARR_SECRET.
+            expect(settings!.getDecryptedTmdbKey()).toBe(LEGACY_PLAINTEXT.tmdbApiKey);
+            expect(await findCredentialsNeedingReentry()).toEqual([]);
+          });
+        } finally {
+          delete process.env.DECIDARR_SECRET;
+        }
+      } finally {
+        oldInstall.down();
+        freshInstall.down();
+        if (backupDir) rmSync(path.dirname(backupDir), { recursive: true, force: true });
+      }
+    }, 90000);
   });
 });

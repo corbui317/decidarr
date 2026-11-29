@@ -164,7 +164,11 @@ fi
 chmod 600 "$INSTALL_DIR/.env"
 
 echo "Starting the app..."
-compose up -d decidarr
+# --force-recreate: an unchanged .env/image would otherwise just restart the SAME
+# container, keeping any earlier run's log lines (including a stale "Migration error
+# during connection") around for the log check below to find, failing a rerun forever
+# after the underlying problem is actually fixed.
+compose up -d --force-recreate decidarr
 
 echo "Waiting for the app to come up..."
 APP_CID=$(compose ps -q decidarr)
@@ -184,8 +188,11 @@ if [ "$UP" -ne 1 ]; then
 fi
 
 # The app answering 200 does not by itself mean the data upgrade succeeded: src/lib/db.ts
-# logs a migration failure and carries on rather than fail the request.
-if compose logs decidarr 2>&1 | grep -q 'Migration error during connection'; then
+# logs a migration failure and carries on rather than fail the request. Captured into a
+# variable first, then matched in-process (no grep -q on a live pipe from `compose logs`,
+# which can exit early and leave the pipeline's exit status misleading under pipefail).
+APP_LOGS=$(compose logs decidarr 2>&1)
+if [[ "$APP_LOGS" == *"Migration error during connection"* ]]; then
   echo >&2
   echo "error: the app is answering, but its startup migration failed (see 'Migration error" >&2
   echo "during connection' in: docker compose logs decidarr). The restored data may not be in" >&2

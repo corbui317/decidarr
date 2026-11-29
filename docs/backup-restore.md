@@ -117,5 +117,10 @@ Restoring `.env` keeps that secret so the restored credentials stay readable, wh
 `restore.sh` checks this before touching anything, and refuses to continue if the backup's `.env` has no `DECIDARR_SECRET`, or one shorter than 32 characters: the app would otherwise refuse to start after the restore (the same rule a fresh install must meet), only by then the fresh install's data would already be dropped.
 Generate one (`openssl rand -hex 32`), add it to the backup's `.env`, and run `restore.sh` again; nothing is changed until that check passes.
 
-If you restore with a *different* `DECIDARR_SECRET` than the one credentials were actually encrypted under (for example, you generated a new one instead of reusing the backup's), those credentials cannot be decrypted.
-They are kept exactly as stored, never wiped, and listed under Settings > Integrations for re-entry; restart with the correct secret to get them back instead.
+What that new secret does to your old credentials depends on whether the old install had ever set `DECIDARR_SECRET` itself:
+
+- **The old install had no `DECIDARR_SECRET` at all** (a pre-v2 install, upgrading for the first time): its stored credentials were never encrypted with it, so a newly generated secret decrypts them exactly as before.
+  Nothing is lost; you can use any new secret.
+- **The old install already had its own `DECIDARR_SECRET`, and you restore with a different one**: credentials encrypted under that old secret cannot be decrypted with the new one.
+  They are kept exactly as stored, never wiped, and listed under Settings > Integrations for re-entry.
+  Use the old install's actual `DECIDARR_SECRET` instead (reuse it in the backup's `.env`) if you want them to work without re-entry.
