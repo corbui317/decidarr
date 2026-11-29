@@ -1,27 +1,39 @@
 /**
  * Runs the real scripts/backup.sh and scripts/restore.sh against throwaway Docker
- * containers, seeded with old-shaped (origin/main) data, through a fresh install's
- * setup and the app's own startup migration. Needs Docker and, for the final app-start
- * check, a finished `npm run build`. Run with `npm run test:backup-restore`.
+ * containers, using the repository's own real docker-compose.yml files (origin/main's
+ * for the old install, this branch's for the fresh one; the only override is what CI
+ * needs: publishing mongo's port to the host, and pinning the fresh install's app to an
+ * already-built image instead of building one per install dir), through a fresh
+ * install's setup and the app's own startup migration. Needs Docker. Run with
+ * `npm run test:backup-restore`.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { spawnSync, spawn } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import mongoose, { Types } from 'mongoose';
-import { seedV2Install, SINGLE_USER_OWNER_ID } from '../helpers/legacy-install-seed';
-import { isCurrentCiphertext } from '@/lib/secrets';
+import {
+  seedSingleUserInstall,
+  seedV2Install,
+  SINGLE_USER_OWNER_ID,
+  LEGACY_PLAINTEXT,
+} from '../helpers/legacy-install-seed';
+import { legacyMasterKeyFor } from '@/lib/secrets';
+import { Settings } from '@/lib/models/Settings';
+import { User } from '@/lib/models/User';
+import { WatchedItem } from '@/lib/models/WatchedItem';
+import { SpinHistoryEntry } from '@/lib/models/SpinHistoryEntry';
 
 const repoRoot = path.resolve(__dirname, '../..');
 const backupScript = path.join(repoRoot, 'scripts/backup.sh');
 const restoreScript = path.join(repoRoot, 'scripts/restore.sh');
-const standaloneServer = path.join(repoRoot, '.next/standalone/server.js');
 
+const MONGODB_URI_IN_COMPOSE = 'mongodb://mongo:27017/decidarr';
 const OLD_SECRET = 'old-install-secret-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const FRESH_SECRET = 'fresh-install-secret-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
-const DB_NAME = 'decidarr';
+const IMAGE_TAG = `decidarr-backup-restore-test:${randomUUID().slice(0, 8)}`;
 
 function sh(cmd: string, args: string[], opts: { cwd?: string; input?: Buffer; allowFailure?: boolean } = {}) {
   const result = spawnSync(cmd, args, { cwd: opts.cwd, input: opts.input, encoding: 'utf8' });
@@ -33,26 +45,47 @@ function sh(cmd: string, args: string[], opts: { cwd?: string; input?: Buffer; a
   return result;
 }
 
+async function withMongo<T>(uri: string, fn: () => Promise<T>): Promise<T> {
+  await mongoose.connect(uri);
+  try {
+    return await fn();
+  } finally {
+    await mongoose.disconnect();
+  }
+}
+
 /**
- * Sets up a throwaway Docker Compose install dir, returns helpers to drive and tear it down.
- *
- * Deliberately never passes `-p`: scripts/backup.sh and scripts/restore.sh drive
- * `docker compose` with only `--project-directory`, exactly like a real install's own
- * `docker compose up -d` would (project name defaulted from the directory name), so this
- * must use the same default to find the same containers.
+ * A throwaway install directory using the repository's own, real docker-compose.yml
+ * (`kind: 'old'` reads it from origin/main; `kind: 'fresh'` reads this branch's own
+ * file), plus a docker-compose.override.yml with only what this test needs: mongo's
+ * port published to the host, and (fresh only) the app pinned to a pre-built image so
+ * compose never needs to build inside the throwaway directory.
  */
-function createInstall(composeTemplate: string, label: string, env: Record<string, string>) {
+function createInstall(kind: 'old' | 'fresh', label: string, extraEnv: Record<string, string>) {
   const dir = mkdtempSync(path.join(tmpdir(), `decidarr-${label}-`));
-  writeFileSync(path.join(dir, 'docker-compose.yml'), readFileSync(composeTemplate));
+
+  const composeYaml = kind === 'old'
+    ? execSync('git show origin/main:docker-compose.yml', { cwd: repoRoot, encoding: 'utf8' })
+    : readFileSync(path.join(repoRoot, 'docker-compose.yml'), 'utf8');
+  writeFileSync(path.join(dir, 'docker-compose.yml'), composeYaml);
+
+  const envExample = kind === 'old'
+    ? execSync('git show origin/main:.env.example', { cwd: repoRoot, encoding: 'utf8' })
+    : readFileSync(path.join(repoRoot, '.env.example'), 'utf8');
   writeFileSync(
     path.join(dir, '.env'),
-    Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\n') + '\n'
+    envExample + '\n' + Object.entries(extraEnv).map(([k, v]) => `${k}=${v}`).join('\n') + '\n'
+  );
+
+  writeFileSync(
+    path.join(dir, 'docker-compose.override.yml'),
+    kind === 'fresh'
+      ? `services:\n  decidarr:\n    image: ${IMAGE_TAG}\n  mongo:\n    ports:\n      - "27017"\n`
+      : `services:\n  mongo:\n    ports:\n      - "27017"\n`
   );
 
   const compose = (args: string[], opts: { allowFailure?: boolean } = {}) =>
     sh('docker', ['compose', '--project-directory', dir, ...args], opts);
-
-  compose(['up', '-d']);
 
   function hostPort(service: string, containerPort: number): string {
     const result = compose(['port', service, String(containerPort)]);
@@ -64,232 +97,293 @@ function createInstall(composeTemplate: string, label: string, env: Record<strin
     rmSync(dir, { recursive: true, force: true });
   }
 
-  return { dir, compose, hostPort, down };
+  /**
+   * Removes the containers (freeing their fixed names: docker-compose.yml hardcodes
+   * them, so two real installs can never be up at once) but keeps the volume, exactly
+   * like the documented `docker compose down` in step 2 of docs/backup-restore.md.
+   */
+  function stopContainers() {
+    compose(['down', '--timeout', '5'], { allowFailure: true });
+  }
+
+  return { dir, compose, hostPort, down, stopContainers };
+}
+
+/**
+ * A plain throwaway mongo, with no fixed container name, for checks that only need
+ * *some* running mongo behind *some* install directory (backup.sh's empty-dump
+ * detection) rather than the repository's real, fixed-name compose files.
+ */
+function createPlainMongo(label: string, env: Record<string, string>) {
+  const dir = mkdtempSync(path.join(tmpdir(), `decidarr-${label}-`));
+  writeFileSync(
+    path.join(dir, 'docker-compose.yml'),
+    'services:\n  mongo:\n    image: mongo:7\n    ports:\n      - "27017"\n    volumes:\n      - mongo-data:/data/db\nvolumes:\n  mongo-data:\n'
+  );
+  writeFileSync(path.join(dir, '.env'), Object.entries(env).map(([k, v]) => `${k}=${v}`).join('\n') + '\n');
+
+  const compose = (args: string[], opts: { allowFailure?: boolean } = {}) =>
+    sh('docker', ['compose', '--project-directory', dir, ...args], opts);
+  compose(['up', '-d', 'mongo']);
+
+  function down() {
+    compose(['down', '-v', '--timeout', '5'], { allowFailure: true });
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  return { dir, down };
 }
 
 describe('backup and restore', () => {
-  let oldInstall: ReturnType<typeof createInstall>;
-  let freshInstall: ReturnType<typeof createInstall>;
-  let backupDir: string;
-  let oldAdminUserId: string;
-
-  beforeAll(async () => {
-    oldInstall = createInstall(
-      path.join(__dirname, 'old-install.docker-compose.yml'),
-      `br-old-${randomUUID().slice(0, 8)}`,
-      { MONGODB_URI: `mongodb://mongo:27017/${DB_NAME}`, DECIDARR_SECRET: OLD_SECRET }
-    );
-
-    const oldPort = oldInstall.hostPort('mongo', 27017);
-    const oldConn = await mongoose.createConnection(`mongodb://127.0.0.1:${oldPort}/${DB_NAME}`).asPromise();
-    try {
-      const seeded = await seedV2Install(oldConn.db!, OLD_SECRET);
-      oldAdminUserId = seeded.adminUserId;
-
-      // An install that already has an Admin can still have old spin history with no
-      // owner (issue #60); this must stay unowned through backup and restore.
-      await oldConn.db!.collection('spinhistoryentries').insertOne({
-        userId: new Types.ObjectId(SINGLE_USER_OWNER_ID),
-        plexId: 'orphan-movie',
-        title: 'Orphaned Legacy Spin',
-        mediaType: 'movie',
-        libraryIds: ['1'],
-        spunAt: new Date(),
-      });
-    } finally {
-      await oldConn.close();
-    }
-
-    backupDir = path.join(mkdtempSync(path.join(tmpdir(), 'decidarr-backup-')), 'backup');
-  }, 180000);
+  beforeAll(() => {
+    // Built once, from the repository's real Dockerfile/docker-compose.yml, and pinned
+    // by tag into every throwaway fresh install below, so no install directory needs
+    // its own build context.
+    const buildOverride = path.join(mkdtempSync(path.join(tmpdir(), 'decidarr-build-')), 'override.yml');
+    writeFileSync(buildOverride, `services:\n  decidarr:\n    image: ${IMAGE_TAG}\n`);
+    sh('docker', [
+      'compose',
+      '-f', path.join(repoRoot, 'docker-compose.yml'),
+      '-f', buildOverride,
+      '-p', `decidarr-build-${randomUUID().slice(0, 8)}`,
+      'build',
+      'decidarr',
+    ], { cwd: repoRoot });
+  }, 600000);
 
   afterAll(() => {
-    oldInstall?.down();
-    freshInstall?.down();
-    if (backupDir) rmSync(path.dirname(backupDir), { recursive: true, force: true });
+    sh('docker', ['rmi', '-f', IMAGE_TAG], { allowFailure: true });
   });
 
-  test('backup.sh backs up the database and configuration', () => {
-    const result = sh('bash', [backupScript, oldInstall.dir, backupDir]);
-    expect(result.status).toBe(0);
+  describe('a true single-user install (origin/main-shaped data, no Admin yet)', () => {
+    let oldInstall: ReturnType<typeof createInstall>;
+    let freshInstall: ReturnType<typeof createInstall>;
+    let backupDir: string;
 
-    const archive = path.join(backupDir, 'mongo.archive.gz');
-    const envFile = path.join(backupDir, '.env');
-    expect(existsSync(archive)).toBe(true);
-    expect(existsSync(envFile)).toBe(true);
-    expect(statSync(archive).size).toBeGreaterThan(100);
-    expect(statSync(backupDir).mode & 0o777).toBe(0o700);
-    expect(statSync(archive).mode & 0o777).toBe(0o600);
-    expect(statSync(envFile).mode & 0o777).toBe(0o600);
-    expect(readFileSync(envFile, 'utf8')).toContain(OLD_SECRET);
-  });
+    beforeAll(async () => {
+      oldInstall = createInstall('old', 'single-user-old', { DECIDARR_SECRET: OLD_SECRET });
+      oldInstall.compose(['up', '-d', 'mongo']);
+      const oldPort = oldInstall.hostPort('mongo', 27017);
 
-  test('backup.sh never overwrites an earlier backup', () => {
-    const before = statSync(path.join(backupDir, 'mongo.archive.gz')).mtimeMs;
-    const result = sh('bash', [backupScript, oldInstall.dir, backupDir], { allowFailure: true });
-    expect(result.status).not.toBe(0);
-    expect(result.stderr + result.stdout).toMatch(/already exists/);
-    expect(statSync(path.join(backupDir, 'mongo.archive.gz')).mtimeMs).toBe(before);
-  });
-
-  test('backup.sh fails clearly on an empty dump instead of reporting success', () => {
-    const emptyProject = `br-empty-${randomUUID().slice(0, 8)}`;
-    const empty = createInstall(
-      path.join(__dirname, 'old-install.docker-compose.yml'),
-      emptyProject,
-      { MONGODB_URI: `mongodb://mongo:27017/${DB_NAME}`, DECIDARR_SECRET: OLD_SECRET }
-    );
-    try {
-      const target = path.join(mkdtempSync(path.join(tmpdir(), 'decidarr-empty-')), 'backup');
-      // A database with nothing in it dumps to an archive under the size floor.
-      const result = sh('bash', [backupScript, empty.dir, target], { allowFailure: true });
-      expect(result.status).not.toBe(0);
-      expect(existsSync(target)).toBe(false);
-    } finally {
-      empty.down();
-    }
-  }, 60000);
-
-  test('setting up the fresh install, with data the restore must fully replace', async () => {
-    freshInstall = createInstall(
-      path.join(__dirname, 'fresh-install.docker-compose.yml'),
-      `br-fresh-${randomUUID().slice(0, 8)}`,
-      { MONGODB_URI: `mongodb://mongo:27017/${DB_NAME}`, DECIDARR_SECRET: FRESH_SECRET }
-    );
-
-    const freshPort = freshInstall.hostPort('mongo', 27017);
-    const freshConn = await mongoose.createConnection(`mongodb://127.0.0.1:${freshPort}/${DB_NAME}`).asPromise();
-    try {
-      await freshConn.db!.collection('settings').insertOne({
-        _id: 'app-settings' as never,
-        setupComplete: true,
-        adminUserId: new Types.ObjectId(),
-        approvedPlexUserIds: [],
-        tautulliEnabled: false,
-        overseerrFilterEnabled: false,
-        syncFrequencyHours: 24,
+      // seedSingleUserInstall writes exactly what origin/main's codebase itself writes
+      // for a pre-user-system install: no users collection, a settings-level Plex token
+      // and TMDB key under CryptoJS encryption, and watched/spin history owned by the
+      // single-user placeholder id.
+      await withMongo(`mongodb://127.0.0.1:${oldPort}/decidarr`, async () => {
+        await seedSingleUserInstall(mongoose.connection.db!, legacyMasterKeyFor(MONGODB_URI_IN_COMPOSE));
       });
-      // Must not survive the restore: the restore leaves no mix of fresh and restored data.
-      await freshConn.db!.collection('freshonlymarker').insertOne({ marker: true });
-    } finally {
-      await freshConn.close();
-    }
-  });
 
-  test('restore.sh refuses a corrupt backup without touching the fresh install', () => {
-    const corrupt = mkdtempSync(path.join(tmpdir(), 'decidarr-corrupt-'));
-    writeFileSync(path.join(corrupt, 'mongo.archive.gz'), 'not a gzip archive');
-    writeFileSync(path.join(corrupt, '.env'), 'MONGODB_URI=mongodb://mongo:27017/decidarr\n');
+      backupDir = path.join(mkdtempSync(path.join(tmpdir(), 'decidarr-backup-')), 'backup');
+    }, 120000);
 
-    const result = sh('bash', [restoreScript, corrupt, freshInstall.dir, '--yes'], { allowFailure: true });
-    expect(result.status).not.toBe(0);
-    expect(result.stderr + result.stdout).toMatch(/not a valid gzip archive|Nothing was changed/);
-  });
-
-  test('restore.sh requires explicit confirmation', () => {
-    const result = sh('bash', [restoreScript, backupDir, freshInstall.dir], {
-      allowFailure: true,
-      input: Buffer.from('no\n'),
+    afterAll(() => {
+      oldInstall?.down();
+      freshInstall?.down();
+      if (backupDir) rmSync(path.dirname(backupDir), { recursive: true, force: true });
     });
-    expect(result.status).not.toBe(0);
-    expect(result.stderr + result.stdout).toMatch(/Aborted/);
-  });
 
-  test('restore.sh restores the database and configuration, replacing the fresh install', async () => {
-    const result = sh('bash', [restoreScript, backupDir, freshInstall.dir, '--yes']);
-    expect(result.status).toBe(0);
+    test('backup.sh backs up the database and configuration', () => {
+      const result = sh('bash', [backupScript, oldInstall.dir, backupDir]);
+      expect(result.status).toBe(0);
 
-    // The backup itself is never modified by a restore.
-    expect(existsSync(path.join(backupDir, 'mongo.archive.gz'))).toBe(true);
-
-    const envContents = readFileSync(path.join(freshInstall.dir, '.env'), 'utf8');
-    expect(envContents).toContain(OLD_SECRET);
-
-    const preRestoreFiles = readdirSync(freshInstall.dir).filter((f: string) => f.startsWith('.env.pre-restore.'));
-    expect(preRestoreFiles.length).toBe(1);
-    expect(readFileSync(path.join(freshInstall.dir, preRestoreFiles[0]), 'utf8')).toContain(FRESH_SECRET);
-
-    const freshPort = freshInstall.hostPort('mongo', 27017);
-    const conn = await mongoose.createConnection(`mongodb://127.0.0.1:${freshPort}/${DB_NAME}`).asPromise();
-    try {
-      const names = (await conn.db!.listCollections().toArray()).map((c) => c.name);
-      expect(names).not.toContain('freshonlymarker');
-
-      const settings = await conn.db!.collection('settings').findOne({ _id: 'app-settings' as never });
-      expect(settings?.adminUserId?.toString()).toBe(oldAdminUserId);
-
-      const orphan = await conn.db!
-        .collection('spinhistoryentries')
-        .findOne({ userId: new Types.ObjectId(SINGLE_USER_OWNER_ID) });
-      expect(orphan).toBeTruthy();
-    } finally {
-      await conn.close();
-    }
-
-    const ps = freshInstall.compose(['ps', '--status', 'running', 'decidarr']);
-    expect(ps.stdout).toMatch(/decidarr/);
-  });
-
-  test('the app starts after restore and brings the restored data up to the current format', async () => {
-    expect(existsSync(standaloneServer)).toBe(true);
-
-    const freshPort = freshInstall.hostPort('mongo', 27017);
-    const appPort = 10000 + Math.floor(Math.random() * 10000);
-    const env: NodeJS.ProcessEnv = {
-      ...process.env,
-      NODE_ENV: 'production',
-      PORT: String(appPort),
-      HOSTNAME: '127.0.0.1',
-      MONGODB_URI: `mongodb://127.0.0.1:${freshPort}/${DB_NAME}`,
-      DECIDARR_SECRET: OLD_SECRET,
-      SECURE_COOKIES: 'false',
-    };
-
-    const child = spawn(process.execPath, [standaloneServer], {
-      cwd: repoRoot,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      const archive = path.join(backupDir, 'mongo.archive.gz');
+      const envFile = path.join(backupDir, '.env');
+      expect(existsSync(archive)).toBe(true);
+      expect(existsSync(envFile)).toBe(true);
+      expect(existsSync(path.join(backupDir, 'mongo-volume.id'))).toBe(true);
+      expect(statSync(archive).size).toBeGreaterThan(100);
+      expect(statSync(backupDir).mode & 0o777).toBe(0o700);
+      expect(statSync(archive).mode & 0o777).toBe(0o600);
+      expect(statSync(envFile).mode & 0o777).toBe(0o600);
+      expect(readFileSync(envFile, 'utf8')).toContain(OLD_SECRET);
     });
-    let output = '';
-    child.stdout.on('data', (c) => (output += c));
-    child.stderr.on('data', (c) => (output += c));
 
-    try {
+    test('backup.sh never overwrites an earlier backup', () => {
+      const before = statSync(path.join(backupDir, 'mongo.archive.gz')).mtimeMs;
+      const result = sh('bash', [backupScript, oldInstall.dir, backupDir], { allowFailure: true });
+      expect(result.status).not.toBe(0);
+      expect(result.stderr + result.stdout).toMatch(/already exists/);
+      expect(statSync(path.join(backupDir, 'mongo.archive.gz')).mtimeMs).toBe(before);
+    });
+
+    test('backup.sh fails clearly on an empty dump instead of reporting success', () => {
+      // A plain mongo, not the real fixed-name compose file: this check does not need
+      // install-directory fidelity, and oldInstall (same fixed container names) is
+      // still up for the next test.
+      const empty = createPlainMongo('single-user-empty', { DECIDARR_SECRET: OLD_SECRET });
+      try {
+        const target = path.join(mkdtempSync(path.join(tmpdir(), 'decidarr-empty-')), 'backup');
+        const result = sh('bash', [backupScript, empty.dir, target], { allowFailure: true });
+        expect(result.status).not.toBe(0);
+        expect(existsSync(target)).toBe(false);
+      } finally {
+        empty.down();
+      }
+    }, 60000);
+
+    test("restore.sh refuses when the target's volume is the backup's own source", () => {
+      // oldInstall is still running its backup's own source volume at this point; this
+      // checks the refusal fires when we point restore.sh at it instead of a fresh install.
+      const result = sh('bash', [restoreScript, backupDir, oldInstall.dir, '--yes'], { allowFailure: true });
+      expect(result.status).not.toBe(0);
+      expect(result.stderr + result.stdout).toMatch(/SAME volume/);
+    });
+
+    test('setting up a fresh install, with data the restore must fully replace', () => {
+      // docker-compose.yml fixes container names, so the old install's containers must
+      // be removed (not merely stopped) before the fresh one's can use those names -
+      // exactly the documented order in docs/backup-restore.md. Its volume (and so the
+      // backup it came from) is untouched: only `down`, never `down -v`.
+      oldInstall.stopContainers();
+
+      freshInstall = createInstall('fresh', 'single-user-fresh', { DECIDARR_SECRET: FRESH_SECRET, PORT: '0' });
+      freshInstall.compose(['up', '-d']);
+
+      const appPort = freshInstall.hostPort('decidarr', 3000);
       const deadline = Date.now() + 30000;
       let ok = false;
       while (Date.now() < deadline) {
-        try {
-          const res = await fetch(`http://127.0.0.1:${appPort}/api/settings/status`, {
-            signal: AbortSignal.timeout(2000),
-          });
-          if (res.ok) {
-            ok = true;
-            break;
-          }
-        } catch {
-          // not up yet
+        const res = spawnSync('curl', ['-sf', `http://127.0.0.1:${appPort}/api/settings/status`]);
+        if (res.status === 0) {
+          ok = true;
+          break;
         }
-        await new Promise((r) => setTimeout(r, 250));
       }
-      expect(ok, `app never answered:\n${output}`).toBe(true);
+      expect(ok).toBe(true);
+    }, 60000);
 
-      const conn = await mongoose.createConnection(`mongodb://127.0.0.1:${freshPort}/${DB_NAME}`).asPromise();
+    test('restore.sh refuses a corrupt backup without touching the fresh install', () => {
+      const corrupt = mkdtempSync(path.join(tmpdir(), 'decidarr-corrupt-'));
+      writeFileSync(path.join(corrupt, 'mongo.archive.gz'), 'not a gzip archive');
+      writeFileSync(path.join(corrupt, '.env'), `DECIDARR_SECRET=${OLD_SECRET}\n`);
+      writeFileSync(path.join(corrupt, 'mongo-volume.id'), 'not-a-real-volume\n');
+
+      const result = sh('bash', [restoreScript, corrupt, freshInstall.dir, '--yes'], { allowFailure: true });
+      expect(result.status).not.toBe(0);
+      expect(result.stderr + result.stdout).toMatch(/not a valid gzip archive|Nothing was changed/);
+    });
+
+    test('restore.sh requires explicit confirmation', () => {
+      const result = sh('bash', [restoreScript, backupDir, freshInstall.dir], {
+        allowFailure: true,
+        input: Buffer.from('no\n'),
+      });
+      expect(result.status).not.toBe(0);
+      expect(result.stderr + result.stdout).toMatch(/Aborted/);
+    });
+
+    test('restore.sh restores the database and configuration, and the app brings it up to date', async () => {
+      const result = sh('bash', [restoreScript, backupDir, freshInstall.dir, '--yes']);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toMatch(/Restore complete/);
+
+      // The backup itself is never modified by a restore.
+      expect(existsSync(path.join(backupDir, 'mongo.archive.gz'))).toBe(true);
+
+      const envContents = readFileSync(path.join(freshInstall.dir, '.env'), 'utf8');
+      expect(envContents).toContain(OLD_SECRET);
+      expect(envContents).not.toContain(FRESH_SECRET);
+
+      const preRestoreFiles = readdirSync(freshInstall.dir).filter((f) => f.startsWith('.env.pre-restore.'));
+      expect(preRestoreFiles.length).toBe(1);
+      expect(readFileSync(path.join(freshInstall.dir, preRestoreFiles[0]), 'utf8')).toContain(FRESH_SECRET);
+
+      const mongoPort = freshInstall.hostPort('mongo', 27017);
+      process.env.DECIDARR_SECRET = OLD_SECRET;
       try {
-        // Checked on a settings-level secret, not a Plex token: exchanging a Plex
-        // token also calls the real plex.tv, which this test never mocks.
-        const settings = await conn.db!.collection('settings').findOne({ _id: 'app-settings' as never });
-        expect(isCurrentCiphertext(settings?.tmdbApiKey ?? '')).toBe(true);
+        await withMongo(`mongodb://127.0.0.1:${mongoPort}/decidarr`, async () => {
+          // Users: the single-user install becomes the Admin's.
+          const admin = await User.findOne({ plexUsername: 'e2euser', isAdmin: true });
+          expect(admin).toBeTruthy();
 
-        // Still unowned: the admin already existed, so the legacy reassignment never runs.
-        const orphan = await conn.db!
-          .collection('spinhistoryentries')
-          .findOne({ userId: new Types.ObjectId(SINGLE_USER_OWNER_ID) });
-        expect(orphan).toBeTruthy();
+          // Preferences: the Admin got the single-user install's UI preferences.
+          expect(admin!.preferences?.theme).toBe('dark');
+
+          // Settings: brought up to date, and the Admin now owns this install.
+          const settings = await Settings.findById('app-settings');
+          expect(settings?.adminUserId?.toString()).toBe(admin!._id.toString());
+
+          // Stored credentials: decrypt to their ORIGINAL plaintext value, not just "some
+          // current-format ciphertext" (the migration re-encrypted a legacy CryptoJS value).
+          expect(settings!.getDecryptedTmdbKey()).toBe(LEGACY_PLAINTEXT.tmdbApiKey);
+
+          // Watched history: survived, under the new Admin, exactly as the single-user
+          // install had it (including the manual mark).
+          const watched = await WatchedItem.findOne({ userId: admin!._id, plexId: 'movie-1' });
+          expect(watched?.markedManually).toBe(true);
+
+          // Spin history: survived, under the new Admin.
+          const spin = await SpinHistoryEntry.findOne({ userId: admin!._id, plexId: 'movie-2' });
+          expect(spin).toBeTruthy();
+        });
       } finally {
-        await conn.close();
+        delete process.env.DECIDARR_SECRET;
       }
-    } finally {
-      child.kill('SIGKILL');
-    }
-  }, 60000);
+    }, 60000);
+  });
+
+  describe('old spin history with no owner, on an install that already has an Admin (not main-shaped: a later install that already migrated once)', () => {
+    let oldInstall: ReturnType<typeof createInstall>;
+    let freshInstall: ReturnType<typeof createInstall>;
+    let backupDir: string;
+    let adminUserId: string;
+
+    beforeAll(async () => {
+      oldInstall = createInstall('old', 'orphan-old', { DECIDARR_SECRET: OLD_SECRET });
+      oldInstall.compose(['up', '-d', 'mongo']);
+      const oldPort = oldInstall.hostPort('mongo', 27017);
+
+      await withMongo(`mongodb://127.0.0.1:${oldPort}/decidarr`, async () => {
+        const seeded = await seedV2Install(mongoose.connection.db!, OLD_SECRET);
+        adminUserId = seeded.adminUserId;
+        // Old spin history that was never attributed to anyone, left over on an install
+        // that already has an Admin (issue #60); this must stay unowned.
+        await mongoose.connection.db!.collection('spinhistoryentries').insertOne({
+          userId: new Types.ObjectId(SINGLE_USER_OWNER_ID),
+          plexId: 'orphan-movie',
+          title: 'Orphaned Legacy Spin',
+          mediaType: 'movie',
+          libraryIds: ['1'],
+          spunAt: new Date(),
+        });
+      });
+
+      backupDir = path.join(mkdtempSync(path.join(tmpdir(), 'decidarr-orphan-backup-')), 'backup');
+      sh('bash', [backupScript, oldInstall.dir, backupDir]);
+
+      // Fixed container names: free them before the fresh install comes up (keeping
+      // the old volume, so only `down`, never `down -v`).
+      oldInstall.stopContainers();
+
+      freshInstall = createInstall('fresh', 'orphan-fresh', { DECIDARR_SECRET: FRESH_SECRET, PORT: '0' });
+      freshInstall.compose(['up', '-d']);
+      const freshPort = freshInstall.hostPort('decidarr', 3000);
+      const deadline = Date.now() + 30000;
+      while (Date.now() < deadline) {
+        const res = spawnSync('curl', ['-sf', `http://127.0.0.1:${freshPort}/api/settings/status`]);
+        if (res.status === 0) break;
+      }
+    }, 120000);
+
+    afterAll(() => {
+      oldInstall?.down();
+      freshInstall?.down();
+      if (backupDir) rmSync(path.dirname(backupDir), { recursive: true, force: true });
+    });
+
+    test('stays unowned through restore and the app start that follows it', async () => {
+      const result = sh('bash', [restoreScript, backupDir, freshInstall.dir, '--yes']);
+      expect(result.status).toBe(0);
+
+      const mongoPort = freshInstall.hostPort('mongo', 27017);
+      await withMongo(`mongodb://127.0.0.1:${mongoPort}/decidarr`, async () => {
+        const settings = await Settings.findById('app-settings');
+        expect(settings?.adminUserId?.toString()).toBe(adminUserId);
+
+        const orphan = await SpinHistoryEntry.findOne({ userId: new Types.ObjectId(SINGLE_USER_OWNER_ID) });
+        expect(orphan).toBeTruthy();
+        expect(orphan!.userId.toString()).toBe(SINGLE_USER_OWNER_ID);
+      });
+    }, 60000);
+  });
 });

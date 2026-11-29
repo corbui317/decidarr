@@ -220,12 +220,18 @@ Decidarr upgrades do not run in place.
 Back up the old install's database and configuration, install the new version fresh, complete setup, then restore the backup:
 
 ```bash
+cd /path/to/old-install && docker compose stop decidarr && cd -
 scripts/backup.sh /path/to/old-install /path/to/backup-dir
-# install the new version fresh in a new directory, complete the setup wizard, then:
+cd /path/to/old-install && docker compose down && cd -   # NOT -v, keeps the old data
+# install the new version fresh, in a DIFFERENT directory, complete the setup wizard, then:
 scripts/restore.sh /path/to/backup-dir /path/to/new-install
 ```
 
-See [docs/backup-restore.md](docs/backup-restore.md) for the full procedure, including what happens to your data and what to do if the old `.env` is missing something v2 needs (for example a missing or too short `DECIDARR_SECRET`).
+Everyone is signed out of the web app once and signs in again with Plex.
+Stored credentials are re-encrypted automatically, and any that cannot be read are kept and listed under Settings > Integrations for re-entry.
+A single-user install (from before Decidarr had users) becomes the Admin's: the Plex account that owns the configured Plex server signs in and keeps its watch history, spin history and preferences.
+
+See [docs/backup-restore.md](docs/backup-restore.md) for the full procedure, including why the new install must use a different directory, what happens to your data, and what to do if the old `.env` is missing something v2 needs (for example a missing or too short `DECIDARR_SECRET`).
 
 ## Security
 
