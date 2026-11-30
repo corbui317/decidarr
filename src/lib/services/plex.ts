@@ -1,23 +1,10 @@
+import type { PlayLinks } from '@decidarr/api-contracts';
 import { createLogger } from '../logger';
+import { createIntegrationClient, IntegrationError, type IntegrationClient } from '../integrations/client';
 import { getPlexClientHeaders } from './plex-oauth';
 
 const logger = createLogger('PlexService');
-const PLEX_TV_BASE = 'https://plex.tv';
-const FETCH_TIMEOUT_MS = 15_000;
-
-export interface PlexUser {
-  id: string;
-  username: string;
-  email: string;
-  thumb?: string;
-}
-
-export interface PlexServer {
-  name: string;
-  clientIdentifier: string;
-  owned: boolean;
-  connections: { uri: string; local: boolean; relay: boolean }[];
-}
+const PLEX_SERVER_TIMEOUT_MS = 15_000;
 
 export interface PlexLibrary {
   id: string;
@@ -99,105 +86,69 @@ export interface PlexItem {
   writers?: string[];
 }
 
-export class PlexService {
-  private serverUrl: string | null;
-  private machineId: string | null;
-  private headers: Record<string, string>;
+/** The Plex server refused the user's access token: only a new sign-in fixes it, so callers must not swallow it. */
+export function isPlexSignInRequired(err: unknown): boolean {
+  return err instanceof IntegrationError && err.integration === 'Plex' && err.status === 401;
+}
 
-  constructor(token: string, serverUrl: string | null = null, machineId: string | null = null) {
+/**
+ * The configured Plex server, reached with one user's access token for that server
+ * (never a plex.tv account token). A 401 from the server means that token stopped
+ * working, and surfaces as an IntegrationError with status 401 that callers map to
+ * "sign in again".
+ */
+/**
+ * The machine id of the Plex server at `serverUrl`, from /identity, which Plex answers without a
+ * token, so no user's token is sent to a server before it is known to be this install's. Null when
+ * nothing there answers as a Plex server.
+ */
+export function readPlexServerIdentity(serverUrl: string): Promise<string | null> {
+  return new PlexService(null, serverUrl).fetchMachineIdFromServer().catch(() => null);
+}
+
+export class PlexService {
+  private serverUrl: string;
+  private machineId: string | null;
+  private serverToken: string | null;
+  private server: Promise<IntegrationClient> | null = null;
+
+  /** A null token reaches only what Plex answers without one, such as /identity. */
+  constructor(serverToken: string | null, serverUrl: string, machineId: string | null = null) {
+    this.serverToken = serverToken;
     this.serverUrl = serverUrl;
     this.machineId = machineId;
-    this.headers = {
-      ...getPlexClientHeaders(),
-      'X-Plex-Token': token,
-    };
   }
 
-  private async fetchWithTimeout(url: string, options?: RequestInit): Promise<Response> {
-    return fetch(url, {
-      ...options,
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  }
-
-  async validateToken(): Promise<{ valid: boolean; user?: PlexUser; error?: string }> {
-    try {
-      const response = await this.fetchWithTimeout(`${PLEX_TV_BASE}/api/v2/user`, {
-        headers: {
-          ...this.headers,
-          'X-Plex-Client-Identifier': 'decidarr',
-        },
+  private client(): Promise<IntegrationClient> {
+    this.server ??= getPlexClientHeaders().then((headers) => {
+      const client = createIntegrationClient({
+        integration: 'Plex',
+        baseUrl: this.serverUrl,
+        auth: this.serverToken ? { header: 'X-Plex-Token', value: this.serverToken } : undefined,
+        headers,
+        timeoutMs: PLEX_SERVER_TIMEOUT_MS,
       });
-
-      if (!response.ok) {
-        logger.warn('Token validation failed', { status: response.status });
-        return { valid: false, error: 'Invalid token' };
-      }
-
-      const data = await response.json();
-      logger.info('Token validated', { username: data.username });
       return {
-        valid: true,
-        user: {
-          id: data.id,
-          username: data.username,
-          email: data.email,
-          thumb: data.thumb,
+        async request(path, options) {
+          const response = await client.request(path, options);
+          if (response.status === 401) {
+            await response.body?.cancel();
+            throw new IntegrationError('Plex', 'http_status', 'HTTP 401', 401);
+          }
+          return response;
         },
+        json: client.json,
       };
-    } catch (error) {
-      logger.error('Token validation error', { error: (error as Error).message });
-      return { valid: false, error: (error as Error).message };
-    }
-  }
-
-  async getServers(): Promise<PlexServer[]> {
-    const resourcesUrl = `${PLEX_TV_BASE}/api/v2/resources?includeHttps=1&includeRelay=1`;
-    const response = await this.fetchWithTimeout(resourcesUrl, {
-      headers: this.headers,
     });
-
-    if (!response.ok) {
-      throw new Error('Failed to get servers');
-    }
-
-    const data = await response.json();
-    const servers = data.filter((r: Record<string, unknown>) => r.provides === 'server');
-
-    logger.debug('Fetched servers', { count: servers.length });
-    return servers.map((server: Record<string, unknown>) => ({
-      name: server.name as string,
-      clientIdentifier: server.clientIdentifier as string,
-      owned: Boolean(server.owned),
-      connections: (server.connections as Record<string, unknown>[]).map((c) => ({
-        uri: c.uri as string,
-        local: c.local as boolean,
-        relay: c.relay as boolean,
-      })),
-    }));
-  }
-
-  getMachineId(): string | null {
-    return this.machineId;
-  }
-
-  setMachineId(machineId: string): void {
-    this.machineId = machineId;
+    return this.server;
   }
 
   // Fetch machineId directly from the Plex server's identity endpoint
   // This is more reliable than server discovery when the URL is manually entered
   async fetchMachineIdFromServer(): Promise<string | null> {
-    if (!this.serverUrl) {
-      logger.warn('Cannot fetch machineId: no server URL');
-      return null;
-    }
-
     try {
       logger.debug('Fetching machineId from server identity', { serverUrl: this.serverUrl });
-      const response = await this.fetchWithTimeout(`${this.serverUrl}/identity`, {
-        headers: { ...this.headers, Accept: 'application/json' },
-      });
+      const response = await (await this.client()).request('/identity');
 
       if (!response.ok) {
         logger.warn('Failed to fetch server identity', { status: response.status });
@@ -216,22 +167,21 @@ export class PlexService {
       logger.warn('Server identity response missing machineIdentifier');
       return null;
     } catch (err) {
+      if (isPlexSignInRequired(err)) throw err;
       logger.error('Error fetching server identity', { error: (err as Error).message });
       return null;
     }
   }
 
   async getLibrarySections(): Promise<PlexLibrary[]> {
-    if (!this.serverUrl) throw new Error('Server URL not set');
+    const server = await this.client();
 
     logger.debug('Fetching library sections', { serverUrl: this.serverUrl });
-    const response = await this.fetchWithTimeout(`${this.serverUrl}/library/sections`, {
-      headers: this.headers,
-    });
+    const response = await server.request('/library/sections');
 
     if (!response.ok) {
       logger.warn('Failed to get library sections', { status: response.status });
-      throw new Error(`Failed to get library sections (HTTP ${response.status})`);
+      throw new IntegrationError('Plex', 'http_status', `HTTP ${response.status}`, response.status);
     }
 
     const data = await response.json();
@@ -250,17 +200,14 @@ export class PlexService {
   }
 
   async getLibraryItems(sectionId: string): Promise<PlexItem[]> {
-    if (!this.serverUrl) throw new Error('Server URL not set');
+    const server = await this.client();
 
     logger.debug('Fetching library items', { sectionId });
-    const response = await this.fetchWithTimeout(
-      `${this.serverUrl}/library/sections/${sectionId}/all`,
-      { headers: { ...this.headers, Accept: 'application/json' } }
-    );
+    const response = await server.request(`/library/sections/${sectionId}/all`);
 
     if (!response.ok) {
       logger.warn('Failed to get library items', { sectionId, status: response.status });
-      throw new Error(`Failed to get library items (HTTP ${response.status})`);
+      throw new IntegrationError('Plex', 'http_status', `HTTP ${response.status}`, response.status);
     }
 
     const data = await response.json();
@@ -271,13 +218,10 @@ export class PlexService {
   }
 
   async getItemMetadata(ratingKey: string): Promise<PlexItem> {
-    if (!this.serverUrl) throw new Error('Server URL not set');
+    const server = await this.client();
 
     logger.debug('Fetching item metadata', { ratingKey });
-    const response = await this.fetchWithTimeout(
-      `${this.serverUrl}/library/metadata/${ratingKey}`,
-      { headers: { ...this.headers, Accept: 'application/json' } }
-    );
+    const response = await server.request(`/library/metadata/${ratingKey}`);
 
     if (!response.ok) {
       logger.warn('Failed to get item metadata', { ratingKey, status: response.status });
@@ -290,13 +234,10 @@ export class PlexService {
   }
 
   async getShowEpisodes(showRatingKey: string): Promise<Record<string, unknown>[]> {
-    if (!this.serverUrl) throw new Error('Server URL not set');
+    const server = await this.client();
 
     logger.debug('Fetching show episodes', { showRatingKey });
-    const response = await this.fetchWithTimeout(
-      `${this.serverUrl}/library/metadata/${showRatingKey}/allLeaves`,
-      { headers: { ...this.headers, Accept: 'application/json' } }
-    );
+    const response = await server.request(`/library/metadata/${showRatingKey}/allLeaves`);
 
     if (!response.ok) {
       logger.warn('Failed to get show episodes', { showRatingKey, status: response.status });
@@ -362,13 +303,10 @@ export class PlexService {
   }
 
   async getCollections(sectionId: string): Promise<PlexCollection[]> {
-    if (!this.serverUrl) throw new Error('Server URL not set');
+    const server = await this.client();
 
     try {
-      const response = await this.fetchWithTimeout(
-        `${this.serverUrl}/library/sections/${sectionId}/collections`,
-        { headers: { ...this.headers, Accept: 'application/json' } }
-      );
+      const response = await server.request(`/library/sections/${sectionId}/collections`);
 
       if (!response.ok) {
         logger.warn('Failed to get collections', { sectionId, status: response.status });
@@ -387,19 +325,17 @@ export class PlexService {
         addedAt: c.addedAt ? new Date((c.addedAt as number) * 1000) : undefined,
       }));
     } catch (err) {
+      if (isPlexSignInRequired(err)) throw err;
       logger.error('Error fetching collections', { sectionId, error: (err as Error).message });
       return [];
     }
   }
 
   async getCollectionItems(collectionRatingKey: string): Promise<PlexItem[]> {
-    if (!this.serverUrl) throw new Error('Server URL not set');
+    const server = await this.client();
 
     try {
-      const response = await this.fetchWithTimeout(
-        `${this.serverUrl}/library/collections/${collectionRatingKey}/children`,
-        { headers: { ...this.headers, Accept: 'application/json' } }
-      );
+      const response = await server.request(`/library/collections/${collectionRatingKey}/children`);
 
       if (!response.ok) {
         logger.warn('Failed to get collection items', { collectionRatingKey, status: response.status });
@@ -412,9 +348,18 @@ export class PlexService {
       logger.debug('Fetched collection items', { collectionRatingKey, count: items.length });
       return items.map((item: Record<string, unknown>) => this.mapPlexItem(item));
     } catch (err) {
+      if (isPlexSignInRequired(err)) throw err;
       logger.error('Error fetching collection items', { collectionRatingKey, error: (err as Error).message });
       return [];
     }
+  }
+
+  /** A library image, as the Plex server returns it; `path` is an already validated /library/ path. */
+  async getImage(path: string, width?: number): Promise<Response> {
+    return (await this.client()).request(path, {
+      headers: { Accept: 'image/*,*/*' },
+      query: width === undefined ? undefined : { width },
+    });
   }
 
   // Build a deep link to view/play content in Plex
@@ -463,13 +408,7 @@ export class PlexService {
   }
 
   // Build all play links for different platforms
-  buildPlayLinks(ratingKey: string): {
-    web: string;
-    app: string;
-    ios: string;
-    android: string;
-    machineId: string | null;
-  } {
+  buildPlayLinks(ratingKey: string): PlayLinks {
     return {
       web: this.buildDeepLink(ratingKey, 'web'),
       app: this.buildDeepLink(ratingKey, 'app'),

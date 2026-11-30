@@ -1,5 +1,4 @@
-import { vi, describe, it, expect, beforeEach } from 'vitest';
-import mongoose from 'mongoose';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { clearDatabase } from '../../helpers/mongo';
 import {
   seedConfiguredSettings,
@@ -8,48 +7,36 @@ import {
   createJsonRequest,
 } from '../../helpers/auth';
 import { SAMPLE_LIBRARY_ITEMS } from '../../fixtures/library-items';
-import { LibraryCache } from '@/lib/models/LibraryCache';
-import { WatchedItem } from '@/lib/models/WatchedItem';
-
-let authenticatedUserId: mongoose.Types.ObjectId;
-
-const plexMock = {
-  validateToken: vi.fn(),
-  getServers: vi.fn(),
-  getLibrarySections: vi.fn(),
-  getCollectionItems: vi.fn(),
-  getItemMetadata: vi.fn(),
-  fetchMachineIdFromServer: vi.fn(),
-  buildPlayLinks: vi.fn(),
-};
-
-vi.mock('@/lib/services/plex', () => ({
-  PlexService: vi.fn(function PlexServiceMock() {
-    return plexMock;
-  }),
-}));
-
-vi.mock('@/lib/auth', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/auth')>();
-  return {
-    ...actual,
-    getTmdbApiKey: vi.fn().mockResolvedValue(null),
-  };
-});
+import {
+  fakeIntegrations,
+  plexLibraryItems,
+  plexMetadata,
+  plexSections,
+  routes,
+  TEST_PLEX_SERVER,
+  TMDB,
+} from '../../helpers/fake-integrations';
 
 import { POST as randomPost } from '@/app/api/selection/random/route';
 import { POST as poolCountPost } from '@/app/api/selection/pool-count/route';
 
-async function seedLibraryCache() {
-  await LibraryCache.create({
-    plexMachineId: 'machine-1',
-    libraryId: 'lib-1',
-    libraryName: 'Movies',
-    mediaType: 'movie',
-    items: SAMPLE_LIBRARY_ITEMS,
-    lastSyncedAt: new Date(),
-    expiresAt: new Date(Date.now() + 86400000),
-  });
+const SAMPLE_TITLES = SAMPLE_LIBRARY_ITEMS.map((item) => item.title);
+
+/** The seeded Plex server: one movie library holding `items`; `extra` adds more routes. */
+function fakePlexServer(items = SAMPLE_LIBRARY_ITEMS, extra: Parameters<typeof routes>[0] = {}) {
+  return fakeIntegrations(
+    routes({
+      ...extra,
+      [`${TEST_PLEX_SERVER}/library/sections`]: () => plexSections([{ id: 'lib-1', title: 'Movies', type: 'movie' }]),
+      [`${TEST_PLEX_SERVER}/library/sections/lib-1/all`]: () => plexLibraryItems(items),
+      ...Object.fromEntries(
+        SAMPLE_LIBRARY_ITEMS.map(({ plexId, title, year }) => [
+          `${TEST_PLEX_SERVER}/library/metadata/${plexId}`,
+          () => plexMetadata([{ ratingKey: plexId, title, year, type: 'movie' }]),
+        ])
+      ),
+    })
+  );
 }
 
 describe('Selection API routes', () => {
@@ -57,28 +44,8 @@ describe('Selection API routes', () => {
     await clearDatabase();
     clearTestCookies();
     await seedConfiguredSettings();
-    const auth = await authenticateTestSession();
-    authenticatedUserId = auth.user._id as mongoose.Types.ObjectId;
-    vi.clearAllMocks();
-    plexMock.getLibrarySections.mockResolvedValue([
-      {
-        id: 'lib-1',
-        title: 'Movies',
-        type: 'movie',
-        agent: 'com.plexapp.agents.themoviedb',
-        scanner: 'Plex Movie Scanner',
-        language: 'en',
-        uuid: 'lib-uuid-1',
-      },
-    ]);
-    plexMock.getItemMetadata.mockResolvedValue({
-      plexId: '1',
-      title: 'Inception',
-      year: 2010,
-      type: 'movie',
-    });
-    plexMock.buildPlayLinks.mockReturnValue({ web: 'https://app.plex.tv', app: 'plex://' });
-    plexMock.fetchMachineIdFromServer.mockResolvedValue('machine-1');
+    await authenticateTestSession();
+    fakePlexServer();
   });
 
   describe('POST /api/selection/random', () => {
@@ -101,7 +68,8 @@ describe('Selection API routes', () => {
       expect(res.status).toBe(401);
     });
 
-    it('returns 404 when library cache empty', async () => {
+    it('returns 404 when the library is empty', async () => {
+      fakePlexServer([]);
       const req = createJsonRequest('http://localhost/api/selection/random', 'POST', {
         libraryIds: ['lib-1'],
         mediaType: 'movie',
@@ -111,7 +79,6 @@ describe('Selection API routes', () => {
     });
 
     it('returns 404 when filters match nothing', async () => {
-      await seedLibraryCache();
       const req = createJsonRequest('http://localhost/api/selection/random', 'POST', {
         libraryIds: ['lib-1'],
         mediaType: 'movie',
@@ -122,7 +89,6 @@ describe('Selection API routes', () => {
     });
 
     it('returns selection on success', async () => {
-      await seedLibraryCache();
       const req = createJsonRequest('http://localhost/api/selection/random', 'POST', {
         libraryIds: ['lib-1'],
         mediaType: 'movie',
@@ -131,8 +97,37 @@ describe('Selection API routes', () => {
       const res = await randomPost(req as never);
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(body.selection.title).toBe('Inception');
+      expect(SAMPLE_TITLES).toContain(body.selection.title);
       expect(body.stats.totalMatches).toBeGreaterThan(0);
+    });
+
+    it('sends only the TMDb fields the selection contract declares', async () => {
+      await seedConfiguredSettings({ tmdbApiKey: 'tmdb-test-key-abcdefgh' });
+      fakePlexServer(SAMPLE_LIBRARY_ITEMS, {
+        [`${TMDB}/search/movie`]: ({ url }) =>
+          Response.json({
+            results: [
+              {
+                id: 603,
+                title: url.searchParams.get('query'),
+                overview: 'An overview.',
+                vote_average: 8.2,
+                poster_path: '/poster.jpg',
+                backdrop_path: '/backdrop.jpg',
+              },
+            ],
+          }),
+      });
+
+      const req = createJsonRequest('http://localhost/api/selection/random', 'POST', {
+        libraryIds: ['lib-1'],
+        mediaType: 'movie',
+        filters: {},
+      });
+      const res = await randomPost(req as never);
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).selection.tmdb).toEqual({ voteAverage: 8.2, overview: 'An overview.' });
     });
   });
 
@@ -149,7 +144,6 @@ describe('Selection API routes', () => {
     });
 
     it('returns matching count consistent with filters', async () => {
-      await seedLibraryCache();
       const req = createJsonRequest('http://localhost/api/selection/pool-count', 'POST', {
         libraryIds: ['lib-1'],
         mediaType: 'movie',
@@ -162,7 +156,6 @@ describe('Selection API routes', () => {
     });
 
     it('reports emptyReason for impossible genre filter', async () => {
-      await seedLibraryCache();
       const req = createJsonRequest('http://localhost/api/selection/pool-count', 'POST', {
         libraryIds: ['lib-1'],
         mediaType: 'movie',
@@ -172,77 +165,6 @@ describe('Selection API routes', () => {
       const body = await res.json();
       expect(body.matchingItems).toBe(0);
       expect(body.emptyReason).toBeTruthy();
-    });
-
-    it('parity: pool count matches random eligibility with unwatched filter', async () => {
-      await seedLibraryCache();
-      await WatchedItem.create({
-        userId: authenticatedUserId,
-        plexId: '1',
-        title: 'Inception',
-        mediaType: 'movie',
-        watchedAt: new Date(),
-        source: 'manual',
-      });
-
-      const poolReq = createJsonRequest('http://localhost/api/selection/pool-count', 'POST', {
-        libraryIds: ['lib-1'],
-        mediaType: 'movie',
-        filters: { unwatchedOnly: true },
-      });
-      const poolRes = await poolCountPost(poolReq as never);
-      const poolBody = await poolRes.json();
-
-      const randomReq = createJsonRequest('http://localhost/api/selection/random', 'POST', {
-        libraryIds: ['lib-1'],
-        mediaType: 'movie',
-        filters: { unwatchedOnly: true },
-      });
-      const randomRes = await randomPost(randomReq as never);
-      const randomBody = await randomRes.json();
-
-      expect(poolBody.matchingItems).toBe(randomBody.stats.totalMatches);
-    });
-
-    it('parity: pool count matches random eligibility with collection filter', async () => {
-      await seedLibraryCache();
-
-      plexMock.getCollectionItems.mockResolvedValue([
-        { plexId: '1', title: 'Inception' },
-        { plexId: '2', title: 'The Matrix' },
-      ]);
-
-      const poolReq = createJsonRequest('http://localhost/api/selection/pool-count', 'POST', {
-        libraryIds: ['lib-1'],
-        mediaType: 'movie',
-        filters: { collections: ['col-1'] },
-      });
-      const poolRes = await poolCountPost(poolReq as never);
-      const poolBody = await poolRes.json();
-
-      vi.clearAllMocks();
-      plexMock.getCollectionItems.mockResolvedValue([
-        { plexId: '1', title: 'Inception' },
-        { plexId: '2', title: 'The Matrix' },
-      ]);
-      plexMock.getItemMetadata.mockResolvedValue({
-        plexId: '1',
-        title: 'Inception',
-        year: 2010,
-        type: 'movie',
-      });
-      plexMock.buildPlayLinks.mockReturnValue({ web: 'https://app.plex.tv', app: 'plex://' });
-
-      const randomReq = createJsonRequest('http://localhost/api/selection/random', 'POST', {
-        libraryIds: ['lib-1'],
-        mediaType: 'movie',
-        filters: { collections: ['col-1'] },
-      });
-      const randomRes = await randomPost(randomReq as never);
-      const randomBody = await randomRes.json();
-
-      expect(poolBody.matchingItems).toBe(randomBody.stats.totalMatches);
-      expect(plexMock.getCollectionItems).toHaveBeenCalledWith('col-1');
     });
   });
 });

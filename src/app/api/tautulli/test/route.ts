@@ -1,11 +1,11 @@
-import { NextRequest } from 'next/server';
+import { tautulliTestResponseSchema, type TautulliTestResponse } from '@decidarr/api-contracts';
 import { TautulliService } from '@/lib/services/tautulli';
 import { createLogger } from '@/lib/logger';
-import { handleConnectionTest } from '@/lib/routes/connection-test';
+import { connectionTestRoute } from '@/lib/routes/connection-test';
 
 const logger = createLogger('API:TautulliTest');
 
-async function testTautulliConnection(url: string, apiKey: string) {
+async function testTautulliConnection(url: string, apiKey: string): Promise<TautulliTestResponse> {
   const service = new TautulliService(url, apiKey);
   const result = await service.testConnection();
 
@@ -13,7 +13,7 @@ async function testTautulliConnection(url: string, apiKey: string) {
     const users = await service.getUsers();
     return {
       success: true,
-      users: users.map(u => ({
+      users: users.map((u) => ({
         id: u.user_id,
         username: u.username,
         friendlyName: u.friendly_name,
@@ -21,9 +21,7 @@ async function testTautulliConnection(url: string, apiKey: string) {
     };
   }
 
-  return result;
+  return { success: false, error: result.error };
 }
 
-export async function POST(request: NextRequest) {
-  return handleConnectionTest(request, testTautulliConnection, 'Tautulli', logger);
-}
+export const POST = connectionTestRoute(tautulliTestResponseSchema, testTautulliConnection, 'Tautulli', logger);

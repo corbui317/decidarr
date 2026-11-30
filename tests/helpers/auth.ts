@@ -2,12 +2,17 @@ import jwt from 'jsonwebtoken';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { User, IUser } from '@/lib/models/User';
 import { connectDB } from '@/lib/db';
+import { deriveKey } from '@/lib/secrets';
 import { setTestCookie, clearTestCookies } from './cookies';
 
 export { clearTestCookies };
 
+/** The Plex server access token every seeded user holds. */
+export const TEST_SERVER_TOKEN = 'test-plex-token-abcdefghijklmnop';
+/** The plex.tv account token a seeded Admin holds; Friends hold none. */
+export const TEST_ACCOUNT_TOKEN = 'test-plex-account-token';
+
 export async function seedConfiguredSettings(overrides?: {
-  plexToken?: string;
   plexServerUrl?: string;
   plexUsername?: string;
   plexMachineId?: string;
@@ -16,7 +21,6 @@ export async function seedConfiguredSettings(overrides?: {
   await connectDB();
   const settings = await getOrCreateSettings();
 
-  settings.plexToken = overrides?.plexToken ?? 'test-plex-token-abcdefghijklmnop';
   settings.plexServerUrl = overrides?.plexServerUrl ?? 'http://192.168.1.10:32400';
   settings.plexUsername = overrides?.plexUsername ?? 'testuser';
   settings.plexMachineId = overrides?.plexMachineId ?? 'machine-1';
@@ -29,12 +33,11 @@ export async function seedConfiguredSettings(overrides?: {
   return settings;
 }
 
-/** Settings marked complete but missing Plex token (stale/partial local DB state). */
+/** Settings marked complete but with no Admin holding a Plex token (stale/partial local DB state). */
 export async function seedPartialSettings() {
   await connectDB();
   const settings = await getOrCreateSettings();
 
-  settings.plexToken = undefined;
   settings.plexServerUrl = 'http://192.168.1.10:32400';
   settings.plexUsername = 'testuser';
   settings.setupComplete = true;
@@ -48,6 +51,8 @@ export async function seedTestUser(overrides?: {
   plexUsername?: string;
   isAdmin?: boolean;
   isApproved?: boolean;
+  /** This user's access token for the configured Plex server; defaults to TEST_SERVER_TOKEN. */
+  serverToken?: string;
   spinHistory?: {
     enabled?: boolean;
     retentionLimit?: number;
@@ -56,9 +61,7 @@ export async function seedTestUser(overrides?: {
 }): Promise<IUser> {
   await connectDB();
   const settings = await getOrCreateSettings();
-  const encryptionKey = settings.getEncryptionKey();
   const plexUserId = overrides?.plexUserId ?? 'plex-user-test-1';
-  const plexToken = settings.getDecryptedPlexToken() ?? 'test-plex-token-abcdefghijklmnop';
 
   let user = await User.findOne({ plexUserId });
   if (!user) {
@@ -70,7 +73,12 @@ export async function seedTestUser(overrides?: {
       sessionVersion: 0,
       preferences: {},
     });
-    user.setEncryptedToken(plexToken, encryptionKey);
+    user.setPlexTokens({
+      serverToken: overrides?.serverToken ?? TEST_SERVER_TOKEN,
+      accountToken: user.isAdmin ? TEST_ACCOUNT_TOKEN : null,
+      // Seeded before settings name a server, the token is for the one seedConfiguredSettings() names.
+      machineId: settings.plexMachineId ?? 'machine-1',
+    });
     await user.save();
   }
 
@@ -87,16 +95,19 @@ export async function seedTestUser(overrides?: {
   return user;
 }
 
-export async function createModernSessionToken(user: IUser): Promise<string> {
-  const settings = await getOrCreateSettings();
+export async function createModernSessionToken(
+  user: IUser,
+  options?: { signedInAt?: number }
+): Promise<string> {
   return jwt.sign(
     {
       sub: user._id.toString(),
       plexUserId: user.plexUserId,
       isAdmin: user.isAdmin,
       sessionVersion: user.sessionVersion,
+      signedInAt: options?.signedInAt ?? Date.now(),
     },
-    settings.getJwtSecret(),
+    deriveKey('web-session'),
     { expiresIn: '7d' }
   );
 }
@@ -105,13 +116,15 @@ export async function createModernSessionToken(user: IUser): Promise<string> {
 export async function authenticateTestSession(options?: {
   user?: IUser;
   username?: string;
+  signedInAt?: number;
 }): Promise<{ token: string; user: IUser }> {
   const user = options?.user ?? (await seedTestUser({ plexUsername: options?.username }));
-  const token = await createModernSessionToken(user);
+  const token = await createModernSessionToken(user, { signedInAt: options?.signedInAt });
   setTestCookie('decidarr_session', token);
   return { token, user };
 }
 
+/** A same-origin JSON request, with the Origin header a browser sends on every write. */
 export function createJsonRequest(
   url: string,
   method: string,
@@ -119,7 +132,7 @@ export function createJsonRequest(
 ): Request {
   return new Request(url, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Origin: new URL(url).origin },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 }

@@ -1,6 +1,6 @@
-import mongoose, { Document, Model } from 'mongoose';
+import mongoose, { Document, Model, Types } from 'mongoose';
 import type { OverseerrAvailability } from '@/types/overseerr';
-import type { MediaType } from '@/types/shared';
+import type { MediaType } from '@decidarr/api-contracts';
 
 export interface ILibraryItem {
   plexId: string;
@@ -31,20 +31,21 @@ export interface ILibraryItem {
   overseerrSyncedAt?: Date;
 }
 
+/** One library's stored header; its items are the chunks of `generation` (see LibraryChunk). */
 export interface ILibraryCache extends Document {
   plexMachineId: string;
   libraryId: string;
   libraryName: string;
   mediaType: MediaType;
-  items: ILibraryItem[];
+  generation: Types.ObjectId;
+  chunks: number;
   lastSyncedAt: Date;
   expiresAt: Date;
   createdAt: Date;
   updatedAt: Date;
-  isExpired(): boolean;
 }
 
-const libraryItemSchema = new mongoose.Schema<ILibraryItem>(
+export const libraryItemSchema = new mongoose.Schema<ILibraryItem>(
   {
     plexId: { type: String, required: true },
     title: { type: String, required: true },
@@ -81,7 +82,8 @@ const libraryCacheSchema = new mongoose.Schema<ILibraryCache>(
     libraryId: { type: String, required: true },
     libraryName: { type: String, required: true },
     mediaType: { type: String, enum: ['movie', 'show'], required: true },
-    items: [libraryItemSchema],
+    generation: { type: mongoose.Schema.Types.ObjectId, required: true },
+    chunks: { type: Number, required: true },
     lastSyncedAt: { type: Date, default: Date.now },
     expiresAt: {
       type: Date,
@@ -93,10 +95,6 @@ const libraryCacheSchema = new mongoose.Schema<ILibraryCache>(
 
 libraryCacheSchema.index({ plexMachineId: 1, libraryId: 1 }, { unique: true });
 libraryCacheSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
-
-libraryCacheSchema.methods.isExpired = function (): boolean {
-  return new Date() > this.expiresAt;
-};
 
 export const LibraryCache: Model<ILibraryCache> =
   mongoose.models.LibraryCache || mongoose.model<ILibraryCache>('LibraryCache', libraryCacheSchema);

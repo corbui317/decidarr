@@ -1,31 +1,43 @@
 import mongoose from 'mongoose';
-import { getOrCreateSettings, recoverFromSecretChange } from './models/Settings';
-import { User } from './models/User';
+import {
+  getOrCreateSettings,
+  Settings,
+  SETTINGS_ID,
+  SETTINGS_SECRET_FIELDS,
+  type ISettings,
+} from './models/Settings';
+import { User, USER_TOKEN_FIELDS, userTokenLocation, type IUser } from './models/User';
 import { WatchedItem } from './models/WatchedItem';
-import { LibraryCache } from './models/LibraryCache';
+import { adoptLegacyLibraries, rewriteStoredItems, upgradeLibraryStorage } from './library/chunked-storage';
 import { SpinHistoryEntry } from './models/SpinHistoryEntry';
-import { MobileAuthCode } from './models/MobileAuthCode';
+import { MobileAuthCode, authCodeTokenLocation } from './models/MobileAuthCode';
 import {
   extractThumbPathFromUrl,
   containsPlexToken,
 } from './plex-image';
 import {
-  getLegacyMasterKey,
-  getMasterKey,
-  CURRENT_MIGRATION_VERSION,
-  encryptWithAesGcm,
-  decryptVersioned,
-  encryptUserData,
-  decryptUserData,
-} from './models/Settings';
+  decryptLegacy,
+  decryptSecret,
+  encryptSecret,
+  isCurrentCiphertext,
+  isLegacyCiphertext,
+  unwrapLegacyDataKey,
+  type SecretLocation,
+} from './secrets';
+import { normalizeSpinHistoryPreferences } from './user-data/spin-history';
+import { dropTautulliAttribution } from './user-data';
 import { createLogger } from './logger';
 import { assertTestOnly } from './test-only';
+import { IntegrationError } from './integrations/client';
+import { fetchPlexServers } from './services/plex-oauth';
+import { readPlexServerIdentity } from './services/plex';
 
 const logger = createLogger('Migration');
 
 const LEGACY_USER_ID = new mongoose.Types.ObjectId('000000000000000000000001');
 
-let migrationRan = false;
+/** The one migration run of this process, shared by concurrent callers (ADR 0001). */
+let migration: Promise<void> | null = null;
 
 function sanitizeCachedItem(item: Record<string, unknown>): boolean {
   let changed = false;
@@ -53,19 +65,8 @@ function sanitizeCachedItem(item: Record<string, unknown>): boolean {
 }
 
 async function migrateTokenizedMediaUrls(): Promise<void> {
-  const caches = await LibraryCache.find({});
-  for (const cache of caches) {
-    let changed = false;
-    const items = cache.items as unknown as Record<string, unknown>[];
-    for (const item of items) {
-      if (sanitizeCachedItem(item)) changed = true;
-    }
-    if (changed) {
-      cache.markModified('items');
-      await cache.save();
-      logger.info('Stripped Plex tokens from library cache', { libraryId: cache.libraryId });
-    }
-  }
+  const rewritten = await rewriteStoredItems(sanitizeCachedItem);
+  if (rewritten > 0) logger.info('Stripped Plex tokens from library cache', { documents: rewritten });
 
   const historyEntries = await SpinHistoryEntry.find({
     $or: [
@@ -93,243 +94,332 @@ async function migrateTokenizedMediaUrls(): Promise<void> {
   }
 }
 
-async function migrateSettingsMasterKey(settings: Awaited<ReturnType<typeof getOrCreateSettings>>): Promise<void> {
-  // Check if migration is needed
-  if (settings.secretsMigrationVersion === CURRENT_MIGRATION_VERSION) {
-    return;
-  }
-
-  // If no DECIDARR_SECRET in non-production, skip migration
-  if (!process.env.DECIDARR_SECRET?.trim() && process.env.NODE_ENV !== 'production') {
-    return;
-  }
-
-  const legacyKey = getLegacyMasterKey();
-  const newKey = getMasterKey();
-
-  // If keys are the same, we're not using DECIDARR_SECRET, skip migration
-  if (legacyKey === newKey) {
-    settings.secretsMigrationVersion = CURRENT_MIGRATION_VERSION;
-    await settings.save();
-    return;
-  }
-
-  logger.info('Starting secret migration to AES-256-GCM');
-
-  const reencrypt = (encrypted: string, fieldName: string): string => {
-    // If already in v2 format, no migration needed
-    if (encrypted.startsWith('v2:')) {
-      return encrypted;
-    }
-
-    try {
-      // Decrypt with legacy key
-      const plain = decryptVersioned(encrypted, legacyKey);
-      if (!plain) {
-        logger.warn(`Empty decryption result for ${fieldName}, skipping re-encryption`);
-        return encrypted;
-      }
-
-      // Re-encrypt with new key using AES-256-GCM
-      return encryptWithAesGcm(plain, newKey);
-    } catch (err) {
-      logger.error(`Failed to migrate ${fieldName}`, { error: String(err) });
-      throw new Error(`Secret migration failed for ${fieldName}: ${String(err)}`);
-    }
-  };
-
-  try {
-    const newJwtSecret = reencrypt(settings.jwtSecret, 'jwtSecret');
-    const newEncryptionKey = reencrypt(settings.encryptionKey, 'encryptionKey');
-
-    // Only save if values actually changed
-    if (newJwtSecret !== settings.jwtSecret || newEncryptionKey !== settings.encryptionKey) {
-      settings.jwtSecret = newJwtSecret;
-      settings.encryptionKey = newEncryptionKey;
-      settings.secretsMigrationVersion = CURRENT_MIGRATION_VERSION;
-      await settings.save();
-      logger.info('Successfully migrated secrets to AES-256-GCM');
-    } else {
-      // Values didn't change, but mark migration as complete
-      settings.secretsMigrationVersion = CURRENT_MIGRATION_VERSION;
-      await settings.save();
-      logger.info('Secrets already in current format, marked migration complete');
-    }
-  } catch (err) {
-    // Secret migration failure likely means DECIDARR_SECRET changed
-    logger.error('Secret migration failed - DECIDARR_SECRET may have changed', {
-      error: String(err),
-    });
-
-    // Trigger recovery: generate fresh keys, clear encrypted fields
-    await recoverFromSecretChange();
-
-    logger.info('Recovery complete - admin can now re-login to re-enter credentials');
-  }
+/**
+ * A Plex user id a sign-in actually wrote, not a legacy-migration placeholder (issue #60).
+ * A real sign-in always writes `String(data.id)` from plex.tv, which is digits, so a
+ * prefix check alone is not enough: the legacy migration can also look an existing admin
+ * up by a bare Plex username (no prefix) when the install's machine id is not yet known,
+ * and that carries no digits to verify a Tautulli play against either.
+ */
+function isKnownPlexUserId(plexUserId: string): boolean {
+  return /^\d+$/.test(plexUserId);
 }
 
 /**
- * After the one-time migration, the stored jwtSecret and encryptionKey are
- * wrapped with the key derived from DECIDARR_SECRET. If they no longer decrypt,
- * the operator changed DECIDARR_SECRET: start over with fresh keys rather than
- * failing every request.
+ * Keeps a stored Tautulli play only when its recorded Tautulli user id equals its owner's
+ * own numeric Plex user id (issue #60); the friendly-name match this replaced never
+ * recorded a reliable id to check against, so every such play, including one with no
+ * recorded id at all, is unreliably attributed. A manual mark is kept as that mark with
+ * the Tautulli fields stripped; everything else is deleted through the user-data store,
+ * so each loss emits a sync change mobile clients see. An owner whose Plex user id is
+ * still a legacy-migration placeholder is left alone until a real sign-in gives them one,
+ * so nothing here is ever guessed at. Re-running finds nothing left to drop.
+ *
+ * Scoped to every owner at startup, or to one owner right after a sign-in binds their real
+ * Plex user id (`completePlexLogin` in `auth-login.ts`), through this one function, so an
+ * owner whose id becomes known between restarts does not wait for the next one.
  */
-async function recoverIfSecretChanged(
-  settings: Awaited<ReturnType<typeof getOrCreateSettings>>
-): Promise<Awaited<ReturnType<typeof getOrCreateSettings>>> {
-  if (settings.secretsMigrationVersion !== CURRENT_MIGRATION_VERSION) {
-    return settings;
+export async function dropNameMatchedTautulliHistory(ownerId?: mongoose.Types.ObjectId): Promise<void> {
+  const filter = ownerId ? { source: 'tautulli', userId: ownerId } : { source: 'tautulli' };
+  const items = await WatchedItem.find(filter, { userId: 1, plexId: 1, plexUserId: 1, markedManually: 1 });
+  if (items.length === 0) return;
+
+  const ownerIds = Array.from(new Set(items.map((item) => item.userId.toString())));
+  const owners = await User.find({ _id: { $in: ownerIds } }, { plexUserId: 1 });
+  const ownerPlexUserId = new Map(owners.map((owner) => [owner._id.toString(), owner.plexUserId]));
+
+  let dropped = 0;
+  let keptAsManual = 0;
+  for (const item of items) {
+    const rawPlexUserId = ownerPlexUserId.get(item.userId.toString());
+    if (rawPlexUserId === undefined || !isKnownPlexUserId(rawPlexUserId)) continue;
+    if (item.plexUserId === Number(rawPlexUserId)) continue;
+
+    await dropTautulliAttribution(item);
+    if (item.markedManually) keptAsManual += 1;
+    else dropped += 1;
   }
 
-  try {
-    settings.getJwtSecret();
-    settings.getEncryptionKey();
-    return settings;
-  } catch {
-    logger.error(
-      'Stored secrets cannot be decrypted with the current DECIDARR_SECRET (it changed). ' +
-        'Generating fresh keys and clearing stored credentials: sign in again with Plex as the ' +
-        'server owner and re-enter integration credentials in Settings.'
-    );
-    return recoverFromSecretChange();
+  if (dropped > 0 || keptAsManual > 0) {
+    logger.info('Dropped name-matched Tautulli history', { dropped, keptAsManual, ownerId: ownerId?.toString() });
   }
 }
 
-async function migrateIntegrationCredentials(settings: Awaited<ReturnType<typeof getOrCreateSettings>>): Promise<void> {
-  // Get encryption key - must be decrypted at this point
-  let encryptionKey: string;
-  try {
-    encryptionKey = settings.getEncryptionKey();
-  } catch (err) {
-    logger.warn('Skipping integration credentials migration - encryption key unavailable');
-    return;
-  }
+/** Settings secrets the migration reads: the live ones plus the legacy Plex token it removes. */
+const STORED_SETTINGS_SECRETS = [...SETTINGS_SECRET_FIELDS, 'plexToken'] as const;
 
-  let changed = false;
+const SETTINGS_SECRET_LABELS: Record<(typeof STORED_SETTINGS_SECRETS)[number], string> = {
+  plexToken: 'Plex token (server settings)',
+  tmdbApiKey: 'TMDB API key',
+  tautulliApiKey: 'Tautulli API key',
+  overseerrApiKey: 'Overseerr API key',
+};
 
-  // Helper to re-encrypt if not already v2:
-  const reencryptUserData = (encrypted: string | undefined, fieldName: string): string | undefined => {
-    if (!encrypted) return encrypted;
-    if (encrypted.startsWith('v2:')) return encrypted;
+/**
+ * Re-encrypts every readable value written before v3 (v2 or CryptoJS, under the legacy
+ * data key) and encrypts plaintext Plex tokens left on pending mobile sign-ins.
+ * A value that cannot be read is left exactly as it is: nothing is ever cleared here.
+ * Each write only lands if the stored value is still the one that was read.
+ */
+async function upgradeStoredSecrets(settings: ISettings): Promise<void> {
+  let legacyDataKey: string | null | undefined;
+  const readLegacyDataKey = (): string | null => {
+    if (legacyDataKey === undefined) {
+      try {
+        legacyDataKey = settings.encryptionKey ? unwrapLegacyDataKey(settings.encryptionKey) : null;
+      } catch {
+        legacyDataKey = null;
+      }
+    }
+    return legacyDataKey;
+  };
 
+  const upgrade = (stored: string, location: SecretLocation): string | null => {
+    if (isCurrentCiphertext(stored)) return null;
+    if (!isLegacyCiphertext(stored)) {
+      // Only pending mobile sign-ins ever stored a Plex token in plaintext.
+      return location.recordType === 'mobileAuthCode' ? encryptSecret(stored, location) : null;
+    }
+    const dataKey = readLegacyDataKey();
+    if (!dataKey) return null;
     try {
-      // Legacy CryptoJS ciphertext, validated and decrypted with the encryption key
-      const plain = decryptUserData(encrypted, encryptionKey);
-
-      // Re-encrypt with AES-256-GCM
-      return encryptUserData(plain, encryptionKey);
-    } catch (err) {
-      logger.error(`Failed to migrate ${fieldName}`, { error: String(err) });
-      return encrypted;
+      return encryptSecret(decryptLegacy(stored, dataKey), location);
+    } catch {
+      return null;
     }
   };
 
-  // Migrate integration credentials
-  if (settings.plexToken) {
-    const migrated = reencryptUserData(settings.plexToken, 'plexToken');
-    if (migrated !== settings.plexToken) {
-      settings.plexToken = migrated;
-      changed = true;
+  let upgraded = 0;
+
+  const settingsUpdate: Record<string, string> = {};
+  const settingsFilter: Record<string, string> = { _id: SETTINGS_ID };
+  for (const field of STORED_SETTINGS_SECRETS) {
+    const stored = settings[field];
+    const next = stored && upgrade(stored, { recordType: 'settings', recordId: SETTINGS_ID, field });
+    if (stored && next) {
+      settingsFilter[field] = stored;
+      settingsUpdate[field] = next;
+    }
+  }
+  if (Object.keys(settingsUpdate).length > 0) {
+    const result = await mongoose.connection
+      .collection('settings')
+      .updateOne(settingsFilter as never, { $set: settingsUpdate });
+    if (result.modifiedCount === 1) {
+      Object.assign(settings, settingsUpdate);
+      upgraded += Object.keys(settingsUpdate).length;
     }
   }
 
-  if (settings.tmdbApiKey) {
-    const migrated = reencryptUserData(settings.tmdbApiKey, 'tmdbApiKey');
-    if (migrated !== settings.tmdbApiKey) {
-      settings.tmdbApiKey = migrated;
-      changed = true;
-    }
-  }
-
-  if (settings.tautulliApiKey) {
-    const migrated = reencryptUserData(settings.tautulliApiKey, 'tautulliApiKey');
-    if (migrated !== settings.tautulliApiKey) {
-      settings.tautulliApiKey = migrated;
-      changed = true;
-    }
-  }
-
-  if (settings.overseerrApiKey) {
-    const migrated = reencryptUserData(settings.overseerrApiKey, 'overseerrApiKey');
-    if (migrated !== settings.overseerrApiKey) {
-      settings.overseerrApiKey = migrated;
-      changed = true;
-    }
-  }
-
-  if (changed) {
-    await settings.save();
-    logger.info('Successfully migrated integration credentials to AES-256-GCM');
-  }
-
-  // Migrate all user plexTokens
-  const users = await User.find({ plexToken: { $exists: true, $ne: null } });
-  let userCount = 0;
-
+  // Only the legacy account token can predate v3; the per-server and Admin tokens are always v3.
+  const users = await User.find({ plexToken: { $exists: true, $nin: [null, ''] } }, { plexToken: 1 });
   for (const user of users) {
-    if (user.plexToken && !user.plexToken.startsWith('v2:')) {
-      const migrated = reencryptUserData(user.plexToken, `user ${user._id} plexToken`);
-      if (migrated && migrated !== user.plexToken) {
-        user.plexToken = migrated;
-        await user.save();
-        userCount++;
-      }
-    }
+    const next = user.plexToken && upgrade(user.plexToken, userTokenLocation(user, 'plexToken'));
+    if (!next) continue;
+    const result = await User.updateOne(
+      { _id: user._id, plexToken: user.plexToken },
+      { $set: { plexToken: next } }
+    );
+    upgraded += result.modifiedCount;
   }
 
-  if (userCount > 0) {
-    logger.info(`Successfully migrated ${userCount} user plexTokens to AES-256-GCM`);
+  const codes = await MobileAuthCode.find(
+    { plexAuthToken: { $exists: true, $nin: [null, ''] } },
+    { plexAuthToken: 1 }
+  );
+  for (const code of codes) {
+    const next = code.plexAuthToken && upgrade(code.plexAuthToken, authCodeTokenLocation(code));
+    if (!next) continue;
+    const result = await MobileAuthCode.updateOne(
+      { _id: code._id, plexAuthToken: code.plexAuthToken },
+      { $set: { plexAuthToken: next } }
+    );
+    upgraded += result.modifiedCount;
+  }
+
+  if (upgraded > 0) {
+    logger.info('Upgraded stored secrets to the v3 format', { count: upgraded });
   }
 }
 
 /**
- * Pending mobile sign-ins created before the AES-256-GCM scheme stored the approved Plex
- * token in plaintext. Encrypt those in place; codes are short-lived, so this only ever
- * touches sign-ins that were in flight during the upgrade.
+ * Labels of the stored credentials that cannot be decrypted with the current keys.
+ * They are kept unchanged; the Admin re-enters them, or restarts with the previous
+ * DECIDARR_SECRET and MONGODB_URI to get them back.
  */
-async function migrateMobileAuthCodeTokens(
-  settings: Awaited<ReturnType<typeof getOrCreateSettings>>
-): Promise<void> {
-  let encryptionKey: string;
-  try {
-    encryptionKey = settings.getEncryptionKey();
-  } catch {
-    logger.warn('Skipping mobile auth code migration - encryption key unavailable');
-    return;
+export async function findCredentialsNeedingReentry(): Promise<string[]> {
+  const settings = await getOrCreateSettings();
+  const labels: string[] = [];
+  const unreadable = (stored: string, location: SecretLocation): boolean => {
+    try {
+      decryptSecret(stored, location);
+      return false;
+    } catch {
+      return true;
+    }
+  };
+
+  for (const field of STORED_SETTINGS_SECRETS) {
+    const stored = settings[field];
+    if (stored && unreadable(stored, { recordType: 'settings', recordId: SETTINGS_ID, field })) {
+      labels.push(SETTINGS_SECRET_LABELS[field]);
+    }
   }
 
-  const codes = await MobileAuthCode.find({
-    plexAuthToken: { $exists: true, $nin: [null, ''], $not: /^v2:/ },
-  });
-
-  for (const code of codes) {
-    code.setEncryptedPlexAuthToken(code.plexAuthToken as string, encryptionKey);
-    await code.save();
-  }
-
-  if (codes.length > 0) {
-    logger.info('Encrypted pending mobile auth code Plex tokens with AES-256-GCM', {
-      count: codes.length,
+  const users = await User.find(
+    { $or: USER_TOKEN_FIELDS.map((field) => ({ [field]: { $exists: true, $nin: [null, ''] } })) },
+    { ...Object.fromEntries(USER_TOKEN_FIELDS.map((field) => [field, 1])), plexUsername: 1, plexUserId: 1 }
+  ).sort({ plexUsername: 1 });
+  for (const user of users) {
+    const anyUnreadable = USER_TOKEN_FIELDS.some((field) => {
+      const stored = user[field];
+      return !!stored && unreadable(stored, userTokenLocation(user, field));
     });
+    if (anyUnreadable) {
+      labels.push(`Plex sign-in for ${user.plexUsername || user.plexUserId}`);
+    }
+  }
+
+  return labels;
+}
+
+/** The pre-ADR 0002 settings-level Plex token, or null when there is none or it cannot be read. */
+function readLegacySettingsPlexToken(settings: ISettings): string | null {
+  if (!settings.plexToken) return null;
+  try {
+    return decryptSecret(settings.plexToken, { recordType: 'settings', recordId: SETTINGS_ID, field: 'plexToken' });
+  } catch {
+    return null;
   }
 }
 
-export async function runMigrations(): Promise<void> {
-  if (migrationRan) return;
+/** Reads a user's legacy account token; null when it cannot be decrypted with the current keys. */
+function readLegacyAccountToken(user: IUser): string | null {
+  try {
+    return decryptSecret(user.plexToken!, userTokenLocation(user, 'plexToken'));
+  } catch {
+    return null;
+  }
+}
 
-  await migrateSettingsMasterKey(await getOrCreateSettings());
-  // Re-read: the master-key migration or its recovery may have replaced the document.
-  const settings = await recoverIfSecretChanged(await getOrCreateSettings());
+/** Installs set up by hand before OAuth may not know their server's identity; the exchange needs it. */
+async function ensurePlexMachineId(settings: ISettings, users: IUser[]): Promise<void> {
+  if (settings.plexMachineId || !settings.plexServerUrl) return;
+  const adminToken = users.filter((user) => user.isAdmin).map(readLegacyAccountToken).find(Boolean);
+  if (!adminToken) return;
+  // A refusal here only means the identity stays unknown until a later start.
+  const machineId = await readPlexServerIdentity(settings.plexServerUrl);
+  if (!machineId) return;
+  await Settings.updateOne({ _id: SETTINGS_ID, plexMachineId: { $exists: false } }, { $set: { plexMachineId: machineId } });
+  settings.plexMachineId = (await Settings.findById(SETTINGS_ID, { plexMachineId: 1 }).lean())?.plexMachineId;
+}
 
-  await migrateIntegrationCredentials(settings);
-  await migrateMobileAuthCodeTokens(settings);
+/**
+ * Exchanges every stored plex.tv account token (written before ADR 0002) for that user's
+ * access token to this install's server, keeps the Admin's account token, and drops a
+ * Friend's. A user whose token cannot be read, or whose exchange gets anything from
+ * plex.tv but a refusal of that token (401), keeps exactly what is stored and is retried
+ * at the next start; meanwhile they are
+ * asked to sign in again. Their other data is never touched. Each user's write lands only
+ * if their stored token is still the one that was read, so a sign-in in between wins and
+ * a second or interrupted run picks up exactly the users not yet done.
+ */
+async function exchangeAccountTokens(settings: ISettings): Promise<void> {
+  const users = await User.find({ plexToken: { $exists: true, $nin: [null, ''] } });
+  if (users.length === 0) return;
+
+  await ensurePlexMachineId(settings, users);
+  if (!settings.plexMachineId) {
+    logger.warn("Plex server identity unknown; stored Plex tokens are kept and exchanged at a later start");
+    return;
+  }
+
+  const signInAgain: string[] = [];
+  let exchanged = 0;
+  for (const [index, user] of users.entries()) {
+    const label = user.plexUsername || user.plexUserId;
+    const stored = user.plexToken!;
+    const accountToken = readLegacyAccountToken(user);
+    if (!accountToken) {
+      signInAgain.push(label);
+      continue;
+    }
+
+    let serverToken: string | null;
+    try {
+      const servers = await fetchPlexServers(accountToken);
+      serverToken = servers.find((server) => server.clientIdentifier === settings.plexMachineId)?.accessToken ?? null;
+    } catch (err) {
+      if (!(err instanceof IntegrationError && err.status === 401)) {
+        // Anything short of plex.tv refusing the token (unreachable, rate-limited, timed out, unreadable)
+        // keeps every remaining token for the next start rather than wait on each.
+        signInAgain.push(...users.slice(index).map((u) => u.plexUsername || u.plexUserId));
+        break;
+      }
+      // plex.tv refused the account token itself.
+      serverToken = null;
+    }
+
+    const set: Record<string, string> = {};
+    if (serverToken) {
+      set.plexServerToken = encryptSecret(serverToken, userTokenLocation(user, 'plexServerToken'));
+      set.plexServerMachineId = settings.plexMachineId;
+    }
+    if (user.isAdmin) set.plexAccountToken = encryptSecret(accountToken, userTokenLocation(user, 'plexAccountToken'));
+    const result = await User.updateOne(
+      { _id: user._id, plexToken: stored },
+      { $unset: { plexToken: 1 }, ...(Object.keys(set).length > 0 ? { $set: set } : {}) }
+    );
+    if (result.modifiedCount === 1 && serverToken) exchanged += 1;
+    if (result.modifiedCount === 1 && !serverToken) signInAgain.push(label);
+  }
+
+  if (exchanged > 0) {
+    logger.info('Exchanged stored Plex account tokens for server access tokens', { count: exchanged });
+  }
+  if (signInAgain.length > 0) {
+    logger.warn('Some users have no Plex server access token and must sign in again', { users: signInAgain });
+  }
+}
+
+/**
+ * Removes the pre-ADR 0002 settings-level Plex token once an Admin user exists, since
+ * each user's own server token replaces it. An unreadable one is kept and reported.
+ */
+async function removeLegacySettingsPlexToken(settings: ISettings): Promise<void> {
+  if (!settings.plexToken || !settings.adminUserId) return;
+  if (!readLegacySettingsPlexToken(settings)) return;
+  if (!(await User.exists({ _id: settings.adminUserId }))) return;
+  const result = await Settings.updateOne(
+    { _id: SETTINGS_ID, plexToken: settings.plexToken },
+    { $unset: { plexToken: 1 } }
+  );
+  if (result.modifiedCount === 1) {
+    settings.plexToken = undefined;
+    logger.info('Removed the legacy settings-level Plex token');
+  }
+}
+
+/** Runs this process's migrations once; concurrent callers share the same run, and a failed run is retried. */
+export function runMigrations(): Promise<void> {
+  migration ??= migrate().catch((err) => {
+    migration = null;
+    throw err;
+  });
+  return migration;
+}
+
+async function migrate(): Promise<void> {
+  const settings = await getOrCreateSettings();
+
+  await upgradeStoredSecrets(settings);
+  await upgradeLibraryStorage();
   await migrateTokenizedMediaUrls();
 
   if (settings.setupComplete && !settings.adminUserId) {
-    const legacyToken = settings.getDecryptedPlexToken();
+    const legacyToken = readLegacySettingsPlexToken(settings);
     if (legacyToken && settings.plexUsername) {
       logger.info('Migrating legacy single-user install to admin User');
-      const encryptionKey = settings.getEncryptionKey();
       let admin = await User.findOne({ plexUserId: settings.plexMachineId ? `legacy-${settings.plexUsername}` : settings.plexUsername });
 
       if (!admin && settings.plexUsername) {
@@ -345,9 +435,12 @@ export async function runMigrations(): Promise<void> {
             tvSelectionMode: settings.uiPreferences?.tvSelectionMode || 'show',
             animationStyle: settings.uiPreferences?.animationStyle || 'slots',
             animationSpeed: settings.uiPreferences?.animationSpeed || 'normal',
+            // Single-user installs kept these on the settings document; the stored copy there is left as is.
+            spinHistory: normalizeSpinHistoryPreferences(settings.get('spinHistoryPreferences')),
           },
         });
-        admin.setEncryptedToken(legacyToken, encryptionKey);
+        // Stored as a legacy account token so the exchange below treats it like any other.
+        admin.plexToken = encryptSecret(legacyToken, userTokenLocation(admin, 'plexToken'));
         await admin.save();
       }
 
@@ -359,44 +452,34 @@ export async function runMigrations(): Promise<void> {
           { userId: LEGACY_USER_ID },
           { $set: { userId: admin._id } }
         );
+        await SpinHistoryEntry.updateMany(
+          { userId: LEGACY_USER_ID },
+          { $set: { userId: admin._id } }
+        );
 
-        const machineId = settings.plexMachineId || 'unknown';
-        const legacyCaches = await mongoose.connection.db
-          ?.collection('librarycaches')
-          .find({ userId: LEGACY_USER_ID })
-          .toArray();
-
-        if (legacyCaches?.length) {
-          for (const cache of legacyCaches) {
-            await LibraryCache.findOneAndUpdate(
-              { plexMachineId: machineId, libraryId: cache.libraryId },
-              {
-                plexMachineId: machineId,
-                libraryId: cache.libraryId,
-                libraryName: cache.libraryName,
-                mediaType: cache.mediaType,
-                items: cache.items,
-                lastSyncedAt: cache.lastSyncedAt,
-                expiresAt: cache.expiresAt,
-              },
-              { upsert: true }
-            );
-          }
-          await mongoose.connection.db
-            ?.collection('librarycaches')
-            .deleteMany({ userId: LEGACY_USER_ID });
-        }
+        await adoptLegacyLibraries(settings.plexMachineId || 'unknown', LEGACY_USER_ID);
 
         logger.info('Legacy migration complete', { adminId: admin._id.toString() });
       }
     }
   }
 
-  migrationRan = true;
+  await dropNameMatchedTautulliHistory();
+  await exchangeAccountTokens(settings);
+  await removeLegacySettingsPlexToken(settings);
+
+  const needReentry = await findCredentialsNeedingReentry();
+  if (needReentry.length > 0) {
+    logger.warn(
+      'Some stored credentials cannot be decrypted with the current DECIDARR_SECRET and MONGODB_URI. ' +
+        'They are kept unchanged: restart with the previous values to recover them, or re-enter them.',
+      { credentials: needReentry }
+    );
+  }
 }
 
 /** @internal Test-only reset for migration state */
 export function resetMigrationStateForTests(): void {
   assertTestOnly('resetMigrationStateForTests');
-  migrationRan = false;
+  migration = null;
 }

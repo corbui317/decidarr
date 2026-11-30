@@ -1,25 +1,26 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { connectDB } from '@/lib/db';
-import { requireAdmin, isAuthError, authErrorStatus } from '@/lib/auth';
+import {
+  adminUserApprovalBodySchema,
+  adminUserApprovalParamsSchema,
+  adminUserApprovalResponseSchema,
+} from '@decidarr/api-contracts';
+import { route } from '@/lib/request/route';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { User } from '@/lib/models/User';
+import { revokeAllRefreshTokensForUser } from '@/lib/mobile-auth/tokens';
 import { createLogger } from '@/lib/logger';
 
 const logger = createLogger('API:AdminUserToggle');
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ plexUserId: string }> }
-) {
-  try {
-    await connectDB();
-    await requireAdmin();
-    const { plexUserId } = await params;
-    const { approved } = await request.json();
-
-    if (typeof approved !== 'boolean') {
-      return NextResponse.json({ error: 'approved must be a boolean' }, { status: 400 });
-    }
+export const PUT = route(
+  {
+    access: 'admin',
+    body: adminUserApprovalBodySchema,
+    params: adminUserApprovalParamsSchema,
+    response: adminUserApprovalResponseSchema,
+  },
+  async ({ body, params, reply }) => {
+    const { plexUserId } = params;
+    const { approved } = body;
 
     const settings = await getOrCreateSettings();
     const approvedIds = new Set(settings.approvedPlexUserIds || []);
@@ -39,19 +40,18 @@ export async function PUT(
       if (!approved) {
         user.sessionVersion += 1;
       }
+      // Save before revoking: an in-flight mobile rotation that already read this user
+      // as approved could otherwise mint a fresh refresh token after the revoke call
+      // scans the collection, leaving a token that quietly works again if the Friend is
+      // later re-approved. Saving the now-unapproved user first means that rotation's
+      // own approval check (not just the revocation) rejects it instead.
       await user.save();
+      if (!approved) {
+        await revokeAllRefreshTokensForUser(user._id);
+      }
     }
 
     logger.info('User approval updated', { plexUserId, approved });
-    return NextResponse.json({ success: true, plexUserId, approved });
-  } catch (error) {
-    if (isAuthError(error)) {
-      return NextResponse.json(
-        { error: (error as Error).message },
-        { status: authErrorStatus(error) }
-      );
-    }
-    logger.error('Toggle user failed', { error: (error as Error).message });
-    return NextResponse.json({ error: 'Failed to update user' }, { status: 500 });
+    return reply({ success: true, plexUserId, approved });
   }
-}
+);

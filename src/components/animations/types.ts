@@ -1,4 +1,4 @@
-import type { AnimationSpeed, AnimationStyle } from '@/types/shared';
+import type { AnimationSpeed, AnimationStyle } from '@decidarr/api-contracts';
 
 // Re-export types for local use
 export type { AnimationSpeed, AnimationStyle };
@@ -13,12 +13,6 @@ export interface PlexItem {
   posterUrl?: string;
   art?: string;
   [key: string]: unknown;
-}
-
-export interface SpinAnimation {
-  readonly duration: AnimationSpeed;
-  play(result: PlexItem): Promise<void>;
-  skip(): void;
 }
 
 export const ANIMATION_STYLE_LABELS: Record<AnimationStyle, string> = {

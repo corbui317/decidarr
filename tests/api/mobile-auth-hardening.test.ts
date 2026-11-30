@@ -4,31 +4,21 @@ import jwt from 'jsonwebtoken';
 import { clearDatabase } from '../helpers/mongo';
 import { seedConfiguredSettings, seedTestUser } from '../helpers/auth';
 import { clearRateLimitStore } from '@/lib/security/rate-limit';
-import { getOrCreateSettings, recoverFromSecretChange } from '@/lib/models/Settings';
+import { getOrCreateSettings } from '@/lib/models/Settings';
 import { MobileAuthCode } from '@/lib/models/MobileAuthCode';
+import { User } from '@/lib/models/User';
 import { MobileRefreshToken } from '@/lib/models/MobileRefreshToken';
 import { runMigrations, resetMigrationStateForTests } from '@/lib/migrate';
 import { issueTokenPair } from '@/lib/mobile-auth/tokens';
+import { deriveKey, isCurrentCiphertext } from '@/lib/secrets';
+import {
+  fakeIntegrations,
+  fakePlexTv,
+  type FakePlexTvOptions,
+  type SentRequest,
+} from '../helpers/fake-integrations';
 
 const PLEX_TOKEN = 'plex-token-hardening-test';
-
-const plexOAuthMock = {
-  createAuthPin: vi.fn(),
-  pollAuthPin: vi.fn(),
-};
-
-vi.mock('@/lib/services/plex-oauth', () => ({
-  createAuthPin: (...args: unknown[]) => plexOAuthMock.createAuthPin(...args),
-  pollAuthPin: (...args: unknown[]) => plexOAuthMock.pollAuthPin(...args),
-  fetchPlexUser: vi.fn(),
-  buildPlexAuthUrl: (code: string, options?: { forwardUrl?: string }) => {
-    const params = new URLSearchParams({ code });
-    if (options?.forwardUrl) {
-      params.append('forwardUrl', options.forwardUrl);
-    }
-    return `https://app.plex.tv/auth#?${params.toString()}`;
-  },
-}));
 
 vi.mock('@/lib/auth-login', () => ({
   completePlexLogin: vi.fn(),
@@ -41,6 +31,12 @@ import { GET as bootstrapGet } from '@/app/api/v1/sync/bootstrap/route';
 import { completePlexLogin } from '@/lib/auth-login';
 
 const DEVICE_ID = 'device-hardening-1';
+
+let plexTv: FakePlexTvOptions;
+let sent: SentRequest[];
+
+const pinsCreated = () => sent.filter((r) => r.method === 'POST' && r.url.pathname === '/api/v2/pins');
+const pinPolls = () => sent.filter((r) => r.url.pathname.startsWith('/api/v2/pins/'));
 
 function startRequest(url = 'http://localhost/api/mobile/auth/start', headers?: HeadersInit) {
   return new NextRequest(url, {
@@ -70,8 +66,8 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
     resetMigrationStateForTests();
     vi.clearAllMocks();
     await seedConfiguredSettings();
-    plexOAuthMock.createAuthPin.mockResolvedValue({ id: 777, code: 'PIN777' });
-    plexOAuthMock.pollAuthPin.mockResolvedValue({ id: 777, code: 'PIN777', authToken: PLEX_TOKEN });
+    plexTv = { pin: { id: 777, code: 'PIN777' }, authToken: PLEX_TOKEN };
+    ({ sent } = fakeIntegrations(fakePlexTv(plexTv)));
   });
 
   afterEach(() => {
@@ -79,9 +75,9 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
   });
 
   describe('POST /api/mobile/auth/start', () => {
-    it('rate limits with the shared limiter and a spoofed X-Forwarded-For does not reset it', async () => {
+    it('a spoofed, rotating X-Forwarded-For cannot dodge the global ceiling without TRUST_PROXY (H4)', async () => {
       const statuses: number[] = [];
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 51; i++) {
         const response = await startPost(
           startRequest(undefined, { 'x-forwarded-for': `10.0.0.${i}` })
         );
@@ -91,8 +87,39 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
         }
       }
 
-      expect(statuses.slice(0, 5)).toEqual([200, 200, 200, 200, 200]);
-      expect(statuses[5]).toBe(429);
+      expect(statuses.slice(0, 50)).toEqual(Array(50).fill(200));
+      expect(statuses[50]).toBe(429);
+    });
+
+    it('a spoofed, rotating X-Real-IP cannot dodge the global ceiling without TRUST_PROXY (H4)', async () => {
+      const statuses: number[] = [];
+      for (let i = 0; i < 51; i++) {
+        const response = await startPost(
+          startRequest(undefined, { 'x-real-ip': `203.0.113.${i}` })
+        );
+        statuses.push(response.status);
+        if (response.status === 429) {
+          expect((await response.json()).code).toBe('RATE_LIMITED');
+        }
+      }
+
+      expect(statuses.slice(0, 50)).toEqual(Array(50).fill(200));
+      expect(statuses[50]).toBe(429);
+    });
+
+    it('with TRUST_PROXY, one forwarded client exhausting its own budget does not block a different one', async () => {
+      vi.stubEnv('TRUST_PROXY', 'true');
+
+      let lastStatus = 0;
+      for (let i = 0; i < 6; i++) {
+        lastStatus = (
+          await startPost(startRequest(undefined, { 'x-forwarded-for': '198.51.100.9' }))
+        ).status;
+      }
+      expect(lastStatus).toBe(429);
+
+      const other = await startPost(startRequest(undefined, { 'x-forwarded-for': '198.51.100.50' }));
+      expect(other.status).toBe(200);
     });
 
     it('omits forwardUrl when the request origin does not match APP_URL', async () => {
@@ -118,6 +145,47 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
       expect(body.authUrl).toContain('forwardUrl=https%3A%2F%2Fdecidarr.example.com%2F');
     });
 
+    it('never rate limits a correct setup secret, even after wrong guesses exhaust the shared ceiling', async () => {
+      const settings = await getOrCreateSettings();
+      settings.setupComplete = false;
+      await settings.save();
+      vi.stubEnv('DECIDARR_SETUP_SECRET', 'the-real-setup-secret-123');
+
+      for (let i = 0; i < 51; i++) {
+        await startPost(startRequest(undefined, { 'X-Decidarr-Setup-Secret': `wrong-guess-${i}` }));
+      }
+
+      const allowed = await startPost(
+        startRequest(undefined, { 'X-Decidarr-Setup-Secret': 'the-real-setup-secret-123' })
+      );
+      expect(allowed.status).toBe(200);
+    });
+
+    it('never rate limits a correct setup secret under TRUST_PROXY, even after wrong guesses from the same IP exhaust its per-client limit', async () => {
+      const settings = await getOrCreateSettings();
+      settings.setupComplete = false;
+      await settings.save();
+      vi.stubEnv('DECIDARR_SETUP_SECRET', 'the-real-setup-secret-123');
+      vi.stubEnv('TRUST_PROXY', 'true');
+
+      for (let i = 0; i < 6; i++) {
+        await startPost(
+          startRequest(undefined, {
+            'x-forwarded-for': '203.0.113.77',
+            'X-Decidarr-Setup-Secret': `wrong-guess-${i}`,
+          })
+        );
+      }
+
+      const allowed = await startPost(
+        startRequest(undefined, {
+          'x-forwarded-for': '203.0.113.77',
+          'X-Decidarr-Setup-Secret': 'the-real-setup-secret-123',
+        })
+      );
+      expect(allowed.status).toBe(200);
+    });
+
     it('requires the setup secret before setup is complete, like the browser sign-in', async () => {
       const settings = await getOrCreateSettings();
       settings.setupComplete = false;
@@ -127,7 +195,7 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
       const rejected = await startPost(startRequest());
       expect(rejected.status).toBe(403);
       expect((await rejected.json()).code).toBe('INVALID_SETUP_SECRET');
-      expect(plexOAuthMock.createAuthPin).not.toHaveBeenCalled();
+      expect(pinsCreated()).toEqual([]);
 
       const allowed = await startPost(
         startRequest(undefined, { 'X-Decidarr-Setup-Secret': 'first-run-secret' })
@@ -152,11 +220,10 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
       expect((await response.json()).code).toBe('NOT_APPROVED');
 
       const stored = await MobileAuthCode.findOne({ deviceCode });
-      expect(stored?.plexAuthToken).toMatch(/^v2:/);
+      expect(isCurrentCiphertext(stored!.plexAuthToken!)).toBe(true);
       expect(stored?.plexAuthToken).not.toContain(PLEX_TOKEN);
 
-      const settings = await getOrCreateSettings();
-      expect(stored?.getDecryptedPlexAuthToken(settings.getEncryptionKey())).toBe(PLEX_TOKEN);
+      expect(stored?.getDecryptedPlexAuthToken()).toBe(PLEX_TOKEN);
     });
 
     it('reuses the encrypted token on retry and drops it once exchanged', async () => {
@@ -165,7 +232,7 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
         .mockResolvedValueOnce({ success: false, error: 'Plex.tv is unavailable', status: 503 })
         .mockResolvedValueOnce({
           success: true,
-          user: { id: user._id.toString(), username: 'mobileuser', serverUrl: '', isAdmin: true },
+          user: { id: user._id.toString(), username: 'mobileuser', isAdmin: true },
         });
 
       const deviceCode = await startDeviceCode();
@@ -173,7 +240,7 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
 
       const response = await exchangePost(exchangeRequest(deviceCode));
       expect(response.status).toBe(200);
-      expect(plexOAuthMock.pollAuthPin).toHaveBeenCalledTimes(1);
+      expect(pinPolls()).toHaveLength(1);
       expect(vi.mocked(completePlexLogin)).toHaveBeenLastCalledWith(PLEX_TOKEN);
 
       const stored = await MobileAuthCode.findOne({ deviceCode });
@@ -182,7 +249,7 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
     });
 
     it('rate limits repeated exchanges of one device code', async () => {
-      plexOAuthMock.pollAuthPin.mockResolvedValue({ id: 777, code: 'PIN777' });
+      plexTv.authToken = null;
 
       const deviceCode = await startDeviceCode();
       let lastStatus = 0;
@@ -191,14 +258,76 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
       }
 
       expect(lastStatus).toBe(429);
-      expect(plexOAuthMock.pollAuthPin).toHaveBeenCalledTimes(60);
+      expect(pinPolls()).toHaveLength(60);
+    });
+
+    it('rejects a replayed device code once it has already been exchanged (audit: mobile exchange gaps)', async () => {
+      const user = await seedTestUser({ plexUsername: 'mobileuser' });
+      vi.mocked(completePlexLogin).mockResolvedValue({
+        success: true,
+        user: { id: user._id.toString(), username: 'mobileuser', isAdmin: true },
+      });
+
+      const deviceCode = await startDeviceCode();
+      const first = await exchangePost(exchangeRequest(deviceCode));
+      expect(first.status).toBe(200);
+
+      const replay = await exchangePost(exchangeRequest(deviceCode));
+      expect(replay.status).toBe(401);
+      expect((await replay.json()).error).toBe('Authorization code already used');
+    });
+
+    it('rejects an expired device code (audit: mobile exchange gaps)', async () => {
+      const deviceCode = await startDeviceCode();
+      await MobileAuthCode.updateOne({ deviceCode }, { expiresAt: new Date(Date.now() - 1000) });
+
+      const response = await exchangePost(exchangeRequest(deviceCode));
+
+      expect(response.status).toBe(401);
+      expect((await response.json()).code).toBe('PLEX_PIN_EXPIRED');
+    });
+
+    it('rejects a device code exchanged from a different device (audit: mobile exchange gaps)', async () => {
+      const deviceCode = await startDeviceCode();
+
+      const response = await exchangePost(
+        new NextRequest('http://localhost/api/mobile/auth/exchange', {
+          method: 'POST',
+          body: JSON.stringify({ deviceCode, deviceId: 'a-different-device' }),
+        })
+      );
+
+      expect(response.status).toBe(401);
+      expect((await response.json()).error).toBe('Device mismatch');
+    });
+
+    it('claims a device code atomically so concurrent exchanges cannot both mint tokens', async () => {
+      const user = await seedTestUser({ plexUsername: 'mobileuser' });
+      vi.mocked(completePlexLogin).mockResolvedValue({
+        success: true,
+        user: { id: user._id.toString(), username: 'mobileuser', isAdmin: true },
+      });
+
+      const deviceCode = await startDeviceCode();
+      const [first, second] = await Promise.all([
+        exchangePost(exchangeRequest(deviceCode)),
+        exchangePost(exchangeRequest(deviceCode)),
+      ]);
+
+      const statuses = [first.status, second.status].sort();
+      expect(statuses).toEqual([200, 401]);
+
+      const winner = first.status === 200 ? first : second;
+      const tokens = await winner.json();
+      expect(tokens.accessToken).toBeTruthy();
+
+      expect(await MobileRefreshToken.countDocuments({ userId: user._id })).toBe(1);
     });
   });
 
   describe('typed session errors on bearer routes', () => {
-    it('answers an expired access token with 401 UNAUTHORIZED, not a server error', async () => {
+    it('answers an expired access token with 401 UNAUTHENTICATED, not a server error', async () => {
       const user = await seedTestUser();
-      const settings = await getOrCreateSettings();
       const expired = jwt.sign(
         {
           sub: user._id.toString(),
@@ -208,7 +337,7 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
           deviceId: DEVICE_ID,
           aud: 'decidarr-mobile',
         },
-        settings.getJwtSecret(),
+        deriveKey('mobile-access-token'),
         { expiresIn: -10 }
       );
 
@@ -219,10 +348,10 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
       );
 
       expect(response.status).toBe(401);
-      expect((await response.json()).code).toBe('UNAUTHORIZED');
+      expect((await response.json()).code).toBe('UNAUTHENTICATED');
     });
 
-    it('answers a revoked session with 401 UNAUTHORIZED', async () => {
+    it('answers a revoked session with 401 UNAUTHENTICATED', async () => {
       const user = await seedTestUser();
       const tokens = await issueTokenPair(user, DEVICE_ID);
       user.sessionVersion += 1;
@@ -235,7 +364,7 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
       );
 
       expect(response.status).toBe(401);
-      expect((await response.json()).code).toBe('UNAUTHORIZED');
+      expect((await response.json()).code).toBe('UNAUTHENTICATED');
     });
 
     it('answers an unknown refresh token with 401 UNAUTHORIZED', async () => {
@@ -266,9 +395,8 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
       await runMigrations();
 
       const migrated = await MobileAuthCode.findOne({ deviceCode: 'legacy-device-code' });
-      expect(migrated?.plexAuthToken).toMatch(/^v2:/);
-      const settings = await getOrCreateSettings();
-      expect(migrated?.getDecryptedPlexAuthToken(settings.getEncryptionKey())).toBe(PLEX_TOKEN);
+      expect(isCurrentCiphertext(migrated!.plexAuthToken!)).toBe(true);
+      expect(migrated?.getDecryptedPlexAuthToken()).toBe(PLEX_TOKEN);
 
       // A second run leaves already-migrated values untouched.
       const before = migrated?.plexAuthToken;
@@ -278,24 +406,43 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
       expect(again?.plexAuthToken).toBe(before);
     });
 
-    it('signs mobile devices out when DECIDARR_SECRET changes', async () => {
+    it('asks a device to sign in again when its user has no Plex server token', async () => {
       const user = await seedTestUser();
       const tokens = await issueTokenPair(user, DEVICE_ID);
-      const deviceCode = await startDeviceCode();
+      await User.updateOne({ _id: user._id }, { $unset: { plexServerToken: 1 } });
 
-      await recoverFromSecretChange();
-
-      expect(await MobileAuthCode.findOne({ deviceCode })).toBeNull();
-      const refresh = await MobileRefreshToken.findOne({ userId: user._id });
-      expect(refresh?.revokedAt).toBeInstanceOf(Date);
-
-      const response = await refreshPost(
+      const res = await refreshPost(
         new NextRequest('http://localhost/api/mobile/auth/refresh', {
           method: 'POST',
           body: JSON.stringify({ refreshToken: tokens.refreshToken, deviceId: DEVICE_ID }),
         })
       );
-      expect(response.status).toBe(401);
+
+      expect(res.status).toBe(401);
+      expect((await res.json()).code).toBe('PLEX_SIGN_IN_REQUIRED');
+    });
+
+    it('refuses refresh after a DECIDARR_SECRET change without revoking anything', async () => {
+      const refresh = (refreshToken: string) =>
+        refreshPost(
+          new NextRequest('http://localhost/api/mobile/auth/refresh', {
+            method: 'POST',
+            body: JSON.stringify({ refreshToken, deviceId: DEVICE_ID }),
+          })
+        );
+      vi.stubEnv('DECIDARR_SECRET', 'secret-a-0123456789abcdef0123456789abcdef');
+      const user = await seedTestUser();
+      const tokens = await issueTokenPair(user, DEVICE_ID);
+
+      // The user's Plex token no longer decrypts, so the device has to sign in again.
+      vi.stubEnv('DECIDARR_SECRET', 'secret-b-0123456789abcdef0123456789abcdef');
+      expect((await refresh(tokens.refreshToken)).status).toBe(401);
+      const stored = await MobileRefreshToken.findOne({ userId: user._id });
+      expect(stored?.revokedAt).toBeUndefined();
+
+      // Restoring the secret restores the sign-in.
+      vi.stubEnv('DECIDARR_SECRET', 'secret-a-0123456789abcdef0123456789abcdef');
+      expect((await refresh(tokens.refreshToken)).status).toBe(200);
     });
   });
 });

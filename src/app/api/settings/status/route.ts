@@ -1,55 +1,50 @@
-import { NextResponse } from 'next/server';
-import { connectDB } from '@/lib/db';
+import { settingsStatusResponseSchema } from '@decidarr/api-contracts';
+import { route } from '@/lib/request/route';
 import { getOrCreateSettings } from '@/lib/models/Settings';
-import { loadUserWithToken } from '@/lib/models/User';
+import { User, USER_TOKEN_FIELDS, userTokenLocation } from '@/lib/models/User';
+import { decryptSecret } from '@/lib/secrets';
 import { isSetupSecretRequired, getConfiguredSetupSecret } from '@/lib/security/setup-secret';
-import { createLogger } from '@/lib/logger';
 
 // Reads the session and database on every request; never prerender at build time.
 export const dynamic = 'force-dynamic';
 
-const logger = createLogger('API:SettingsStatus');
-
+/**
+ * Whether the Admin holds any readable Plex token. One still waiting for its upgrade
+ * exchange counts: the install is configured, and the Admin only has to sign in again.
+ */
 async function hasUsablePlexToken(
   settings: Awaited<ReturnType<typeof getOrCreateSettings>>
 ): Promise<boolean> {
-  const legacyToken = settings.getDecryptedPlexToken();
-  if (legacyToken) return true;
-
   if (!settings.adminUserId) return false;
 
-  const adminUser = await loadUserWithToken(settings.adminUserId);
+  const adminUser = await User.findById(settings.adminUserId);
   if (!adminUser) return false;
 
-  try {
-    return !!adminUser.getDecryptedToken();
-  } catch {
-    return false;
-  }
+  return USER_TOKEN_FIELDS.some((field) => {
+    const stored = adminUser[field];
+    if (!stored) return false;
+    try {
+      decryptSecret(stored, userTokenLocation(adminUser, field));
+      return true;
+    } catch {
+      return false;
+    }
+  });
 }
 
 // GET /api/settings/status - Check if app is configured (public endpoint)
-export async function GET() {
-  try {
-    await connectDB();
-    const settings = await getOrCreateSettings();
+export const GET = route({ access: 'public', response: settingsStatusResponseSchema }, async ({ reply }) => {
+  const settings = await getOrCreateSettings();
 
-    const hasPlexToken = await hasUsablePlexToken(settings);
-    const hasPlexServer = !!settings.plexServerUrl;
-    const setupComplete = settings.setupComplete && hasPlexToken && hasPlexServer;
+  const hasPlexToken = await hasUsablePlexToken(settings);
+  const hasPlexServer = !!settings.plexServerUrl;
+  const setupComplete = settings.setupComplete && hasPlexToken && hasPlexServer;
 
-    return NextResponse.json({
-      setupComplete,
-      hasPlexToken,
-      hasPlexServer,
-      hasTmdbKey: !!settings.getDecryptedTmdbKey(),
-      setupSecretRequired: !setupComplete && isSetupSecretRequired() && !!getConfiguredSetupSecret(),
-    });
-  } catch (error) {
-    logger.error('Settings status error', { error: (error as Error).message });
-    return NextResponse.json(
-      { error: 'Failed to get settings status', setupComplete: false },
-      { status: 500 }
-    );
-  }
-}
+  return reply({
+    setupComplete,
+    hasPlexToken,
+    hasPlexServer,
+    hasTmdbKey: !!settings.getDecryptedTmdbKey(),
+    setupSecretRequired: !setupComplete && isSetupSecretRequired() && !!getConfiguredSetupSecret(),
+  });
+});

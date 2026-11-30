@@ -1,129 +1,42 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { createPlexService } from '@/lib/services/plex-factory';
-import { requireAdmin, isAuthError, authErrorStatus } from '@/lib/auth';
-import { createLogger } from '@/lib/logger';
-import { assertSetupSecretAllowed } from '@/lib/security/setup-secret';
-import { assertSafeServiceUrl, allowPrivateServiceUrls } from '@/lib/security/service-url';
+import { plexTestResponseSchema, settingsTestPlexBodySchema } from '@decidarr/api-contracts';
+import { route } from '@/lib/request/route';
+import { DomainError } from '@/lib/request/errors';
 import { getOrCreateSettings } from '@/lib/models/Settings';
-import { connectDB } from '@/lib/db';
+import { PlexService, readPlexServerIdentity } from '@/lib/services/plex';
+import { createLogger } from '@/lib/logger';
+import { assertSafeServiceUrl } from '@/lib/security/service-url';
 
 const logger = createLogger('API:TestPlex');
 
-export async function POST(request: NextRequest) {
-  try {
-    await connectDB();
-    const settings = await getOrCreateSettings();
+/**
+ * Checks a Plex server URL. When it reaches this install's server, the Admin's own access token
+ * for it lists the libraries; when it reaches a different server, that is reported and no token
+ * is sent there (saving it moves the install, ADR 0002).
+ */
+export const POST = route(
+  { access: 'admin', body: settingsTestPlexBodySchema, response: plexTestResponseSchema },
+  async ({ session, body, reply }) => {
+    const urlCheck = await assertSafeServiceUrl(body.plexServerUrl);
+    if (!urlCheck.valid) {
+      throw new DomainError('VALIDATION_FAILED', urlCheck.error || 'Invalid or disallowed service URL');
+    }
+    const serverUrl = urlCheck.normalized || body.plexServerUrl;
 
-    if (!settings.setupComplete) {
-      const setupCheck = await assertSetupSecretAllowed(request);
-      if (!setupCheck.ok) {
-        return NextResponse.json(
-          { valid: false, error: setupCheck.error, code: setupCheck.code },
-          { status: setupCheck.status }
-        );
-      }
-    } else {
-      await requireAdmin();
+    const machineId = await readPlexServerIdentity(serverUrl);
+    if (!machineId) {
+      return reply({ valid: false, error: 'No Plex server answered at that URL' });
+    }
+    if (machineId !== (await getOrCreateSettings()).plexMachineId) {
+      return reply({ valid: true, differentServer: true });
     }
 
-    logger.debug('Test Plex request received');
-
-    const body = await request.json();
-    const { plexToken, plexServerUrl } = body;
-
-    if (!plexToken) {
-      return NextResponse.json(
-        { error: 'Plex token is required' },
-        { status: 400 }
-      );
-    }
-
-    if (plexServerUrl) {
-      const urlCheck = await assertSafeServiceUrl(plexServerUrl, {
-        allowPrivateNetworks: allowPrivateServiceUrls(),
-      });
-      if (!urlCheck.valid) {
-        return NextResponse.json(
-          { valid: false, error: urlCheck.error || 'Invalid or disallowed service URL' },
-          { status: 400 }
-        );
-      }
-    }
-
-    logger.debug('Validating Plex token');
-    const plexService = await createPlexService(plexToken);
-    const validation = await plexService.validateToken();
-
-    if (!validation.valid || !validation.user) {
-      logger.warn('Plex token invalid', { error: validation.error });
-      return NextResponse.json({
-        valid: false,
-        error: 'Invalid Plex token',
-      });
-    }
-
-    logger.info('Plex token valid', { username: validation.user.username });
-
-    let servers: Array<{ name: string; uri: string }> = [];
     try {
-      const serverList = await plexService.getServers();
-      servers = serverList.map(server => {
-        const localConnection = server.connections.find(c => c.local);
-        const connection = localConnection || server.connections[0];
-        return {
-          name: server.name,
-          uri: connection?.uri || '',
-        };
-      }).filter(s => s.uri);
-      logger.debug('Discovered servers', { count: servers.length });
+      const sections = await new PlexService(session.plex.token, serverUrl).getLibrarySections();
+      logger.info('Server connection successful', { libraryCount: sections.length });
+      return reply({ valid: true, libraryCount: sections.length });
     } catch (err) {
-      logger.warn('Server discovery error', { error: (err as Error).message });
+      logger.warn('Server connection failed', { error: (err as Error).message });
+      return reply({ valid: false, error: 'Could not reach the Plex server at that URL' });
     }
-
-    let serverValid = false;
-    let libraryCount = 0;
-    if (plexServerUrl) {
-      try {
-        const safeUrl = await assertSafeServiceUrl(plexServerUrl, {
-          allowPrivateNetworks: allowPrivateServiceUrls(),
-        });
-        const normalizedUrl = safeUrl.normalized || plexServerUrl;
-        logger.debug('Testing server connection', { plexServerUrl: normalizedUrl });
-        const serverPlexService = await createPlexService(plexToken, normalizedUrl);
-        const sections = await serverPlexService.getLibrarySections();
-        serverValid = true;
-        libraryCount = sections.length;
-        logger.info('Server connection successful', { libraryCount });
-      } catch (err) {
-        logger.warn('Server connection failed', { error: (err as Error).message });
-        serverValid = false;
-      }
-    }
-
-    return NextResponse.json({
-      valid: true,
-      user: {
-        username: validation.user.username,
-        email: validation.user.email,
-        thumb: validation.user.thumb,
-      },
-      servers,
-      serverTest: plexServerUrl ? {
-        valid: serverValid,
-        libraryCount,
-      } : null,
-    });
-  } catch (error) {
-    if (isAuthError(error)) {
-      return NextResponse.json(
-        { error: (error as Error).message },
-        { status: authErrorStatus(error) }
-      );
-    }
-    logger.error('Test Plex error', { error: (error as Error).message });
-    return NextResponse.json(
-      { valid: false, error: 'Failed to test Plex connection' },
-      { status: 500 }
-    );
   }
-}
+);

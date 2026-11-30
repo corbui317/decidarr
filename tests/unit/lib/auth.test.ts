@@ -30,3 +30,4 @@ describe('isAuthError', () => {
     expect(authErrorStatus(new Error('boom'))).toBe(500);
   });
 });
+

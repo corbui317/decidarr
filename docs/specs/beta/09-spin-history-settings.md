@@ -10,7 +10,7 @@
 
 | Capability | UI | API / Logic |
 |------------|-----|-------------|
-| Record spin after selection | `dashboard/page.tsx` (post-spin) | `POST /api/spin-history` |
+| Record spin after selection | server, when Spin picks | `POST /api/selection/random` (`recordSpin` in `src/lib/user-data`) |
 | List recent spins | `RecentSpins.tsx` | `GET /api/spin-history?page=&limit=` |
 | Delete one entry | `RecentSpins.tsx` | `DELETE /api/spin-history/[id]` |
 | Clear all history | `SettingsModal.tsx` | `DELETE /api/spin-history` |
@@ -22,9 +22,10 @@
 
 **Model** (`SpinHistoryEntry`): `userId`, `plexId`, `title`, `mediaType`, `posterUrl`, `year`, `libraryIds`, `filtersSnapshot`, `tvSelectionMode`, `poolSizeAtSpin`, `spunAt`.
 
-**User resolution:** `getCurrentUserId()` in `src/lib/spin-history.ts` — modern JWT `sub` + `sessionVersion` → `User` lookup, legacy `username` fallback, else `SINGLE_USER_ID`.
+**User resolution:** the routes are declared with `route({ access: 'user' })` from `src/lib/request/route.ts`, so every entry is read, written, and deleted for the Session's user, whether the request carries the web cookie or a mobile bearer token.
+There is no single-user fallback: a request without a valid Session gets `401`.
 
-**Preferences storage:** `Settings.spinHistoryPreferences` for single-user; `User.preferences.spinHistory` when real user found.
+**Preferences storage:** `User.preferences.spinHistory`, with schema defaults when unset.
 
 **Defaults:** enabled `true`, retention `50` (min 1, max 500), `storeFilterSnapshot` `true`.
 
@@ -107,7 +108,7 @@ interface CreateSpinHistoryBody {
 
 ### Shipped
 
-- **Dashboard** — calls `spinHistoryApi.create()` after successful spin; refreshes `RecentSpins` via `historyRefreshKey`.
+- **Dashboard** - records nothing itself: the server records each spin when it picks, for web and mobile alike; the dashboard refreshes `RecentSpins` via `historyRefreshKey` after a successful spin.
 - **`RecentSpins`** — sidebar showing latest 10; relative time; reapply filters; delete; empty state.
 - **`SettingsModal` (Prefs)** — enable toggle, retention input, snapshot toggle, clear-all with confirmation.
 
@@ -144,7 +145,7 @@ interface CreateSpinHistoryBody {
 **Shipped files:**
 
 - `src/lib/models/SpinHistoryEntry.ts`
-- `src/lib/spin-history.ts`
+- `src/lib/user-data/spin-history.ts` (through the user-data store, `src/lib/user-data/`)
 - `src/app/api/spin-history/route.ts`, `[id]/route.ts`
 - `src/app/api/users/me/preferences/route.ts`
 - `src/app/dashboard/page.tsx`
@@ -160,15 +161,16 @@ interface CreateSpinHistoryBody {
 ## 7. Migration Plan
 
 1. ~~Model, API, UI.~~ Done.
-2. Align all routes on `getCurrentUserId()` when multi-user auth ships.
+2. ~~Align all routes on the Session's user.~~ Done for spin history (v2 ticket #20); the other routes move in #21 and #22.
 3. Tune retention defaults based on usage feedback.
 
 ## 8. Verification
 
 **Automated:**
 
-- `tests/unit/lib/spin-history.test.ts` (sanitization, retention, preferences, user resolution)
-- `tests/api/spin-history.test.ts` (CRUD, isolation, retention trim, preferences PATCH)
+- `tests/unit/lib/user-data/spin-history.test.ts` (sanitization, retention, preferences)
+- `tests/api/spin-history.test.ts` (CRUD, isolation for cookie and bearer clients, retention trim, preferences PATCH)
+- `tests/api/request-route.test.ts` (Session seam, error codes, Origin check, pinned JWT algorithm)
 - `tests/components/RecentSpins.test.tsx` (list, reapply, delete)
 
 **Gaps:** None for closeout scope. Optional later: full history page beyond recent-10 module.

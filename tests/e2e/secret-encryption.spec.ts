@@ -1,13 +1,18 @@
 import { test, expect } from '@playwright/test';
 import mongoose from 'mongoose';
 import { resetE2eDatabase, completeSetupWizard } from './helpers/e2e-test-helpers';
-import { E2E_DECIDARR_SECRET, E2E_MONGO_URI, E2E_RESET_SECRET } from './e2e-env';
+import { E2E_DECIDARR_SECRET, E2E_MONGO_URI, E2E_PLEX_SERVER_URL, E2E_RESET_SECRET } from './e2e-env';
 import {
   LEGACY_ADMIN_PLEX_USER_ID,
   LEGACY_PLAINTEXT,
+  seedLegacyInstall,
   type StoredSettings,
 } from '../helpers/legacy-install-seed';
-import { decryptVersioned, masterKeyFromSecret } from '@/lib/models/Settings';
+import { decryptSecret, isCurrentCiphertext, legacyMasterKeyFor } from '@/lib/secrets';
+import { E2E_MACHINE_ID, E2E_SERVER_TOKEN } from './fake-plex';
+
+// Lets this process derive the keys the E2E server uses, to check what it stored.
+process.env.DECIDARR_SECRET = E2E_DECIDARR_SECRET;
 
 async function withE2eDb(fn: (db: mongoose.mongo.Db) => Promise<void>): Promise<void> {
   const client = await new mongoose.mongo.MongoClient(E2E_MONGO_URI).connect();
@@ -76,32 +81,69 @@ test.describe('DECIDARR_SECRET encryption', () => {
     await expect(spinButton).toBeVisible({ timeout: 5000 });
   });
 
+  test('shows the Admin a stored credential that cannot be decrypted, and keeps it', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.goto('/');
+    await completeSetupWizard(page);
+
+    // A ciphertext copied onto another record and field fails its AAD check.
+    let copied = '';
+    await withE2eDb(async (db) => {
+      const admin = await db.collection('users').findOne({ plexUserId: LEGACY_ADMIN_PLEX_USER_ID });
+      copied = admin!.plexServerToken;
+      await db
+        .collection<StoredSettings>('settings')
+        .updateOne({ _id: 'app-settings' }, { $set: { tautulliApiKey: copied } });
+    });
+
+    await page.getByRole('button', { name: /settings/i }).click();
+    await page.getByRole('tab', { name: 'Integrations' }).click();
+    const alert = page.getByRole('alert').filter({ hasText: 'need re-entering' });
+    await expect(alert).toBeVisible({ timeout: 10000 });
+    await expect(alert.getByRole('listitem')).toHaveText(['Tautulli API key']);
+
+    await withE2eDb(async (db) => {
+      const settings = await db.collection<StoredSettings>('settings').findOne({ _id: 'app-settings' });
+      expect(settings?.tautulliApiKey).toBe(copied);
+    });
+  });
+
   test('legacy-encrypted install migrates and allows login and spin', async ({ page, request }) => {
     test.setTimeout(90000);
 
     // An install from before DECIDARR_SECRET (CryptoJS, master key from MONGODB_URI)
-    // is restarted with DECIDARR_SECRET set. The seed route writes that legacy data
-    // and then boots it the way the restart would, which runs the migration.
-    const seed = await request.post('/api/test/seed-legacy', {
+    // is restarted with DECIDARR_SECRET set: write that legacy data, then boot it
+    // the way the restart would, which runs the migration.
+    // Its Plex server is the fake one on loopback, so the dashboard can list libraries
+    // and the upgrade can exchange the stored account token for that server's token.
+    await withE2eDb(async (db) => {
+      await seedLegacyInstall(db, legacyMasterKeyFor(E2E_MONGO_URI));
+      await db
+        .collection<StoredSettings>('settings')
+        .updateOne({ _id: 'app-settings' }, { $set: { plexServerUrl: E2E_PLEX_SERVER_URL, plexMachineId: E2E_MACHINE_ID } });
+      await db.collection('librarycaches').updateMany({}, { $set: { plexMachineId: E2E_MACHINE_ID } });
+    });
+    const restart = await request.post('/api/test/restart', {
       headers: { 'X-E2E-Reset-Secret': E2E_RESET_SECRET },
     });
-    expect(seed.ok(), await seed.text()).toBeTruthy();
+    expect(restart.ok(), await restart.text()).toBeTruthy();
 
-    // Assert the migration on disk before signing in: login re-encrypts the
-    // admin's Plex token with the fresh OAuth token.
+    // Assert the migration on disk before signing in: the stored account token was
+    // exchanged for the Admin's server token, and the settings-level token is gone.
     await withE2eDb(async (db) => {
       const settings = await db.collection<StoredSettings>('settings').findOne({ _id: 'app-settings' });
-      expect(settings?.secretsMigrationVersion).toBe(2);
-      expect(settings?.jwtSecret).toMatch(/^v2:/);
-      expect(settings?.encryptionKey).toMatch(/^v2:/);
-      expect(settings?.tmdbApiKey).toMatch(/^v2:/);
+      expect(isCurrentCiphertext(settings!.tmdbApiKey!)).toBe(true);
+      expect(
+        decryptSecret(settings!.tmdbApiKey!, { recordType: 'settings', recordId: 'app-settings', field: 'tmdbApiKey' })
+      ).toBe(LEGACY_PLAINTEXT.tmdbApiKey);
 
-      const encryptionKey = decryptVersioned(settings!.encryptionKey, masterKeyFromSecret(E2E_DECIDARR_SECRET));
-      expect(decryptVersioned(settings!.tmdbApiKey!, encryptionKey)).toBe(LEGACY_PLAINTEXT.tmdbApiKey);
+      expect(settings).not.toHaveProperty('plexToken');
 
       const admin = await db.collection('users').findOne({ plexUserId: LEGACY_ADMIN_PLEX_USER_ID });
-      expect(admin?.plexToken).toMatch(/^v2:/);
-      expect(decryptVersioned(admin!.plexToken, encryptionKey)).toBe(LEGACY_PLAINTEXT.plexToken);
+      const location = (field: string) => ({ recordType: 'user' as const, recordId: String(admin!._id), field });
+      expect(admin).not.toHaveProperty('plexToken');
+      expect(decryptSecret(admin!.plexAccountToken, location('plexAccountToken'))).toBe(LEGACY_PLAINTEXT.plexToken);
+      expect(decryptSecret(admin!.plexServerToken, location('plexServerToken'))).toBe(E2E_SERVER_TOKEN);
     });
 
     // setupComplete is true, so the app offers sign-in, not the setup wizard.
@@ -110,7 +152,7 @@ test.describe('DECIDARR_SECRET encryption', () => {
     await expect(signIn).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Welcome to Decidarr')).toHaveCount(0);
 
-    // Sign in through the mock OAuth flow as the seeded legacy admin and spin once.
+    // Sign in through the fake plex.tv as the seeded legacy admin and spin once.
     await signIn.click();
     await page
       .getByRole('group', { name: 'Movies' })

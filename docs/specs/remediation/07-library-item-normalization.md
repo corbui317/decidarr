@@ -18,7 +18,17 @@
 - Changing Plex sync frequency UX.
 - Real-time sync / webhooks from Plex.
 - Elasticsearch or external search engine.
-- Per-user library cache in this spec (remains `plexMachineId` scoped unless product changes).
+- Per-user item metadata: items and enrichment stay `plexMachineId` scoped.
+  Per-user visibility already exists (v2, issue #28): the library item store in `src/lib/library/store.ts` keeps each user's visible item keys in `LibraryVisibility` and intersects every read with them.
+
+## Seam
+
+All library reads and writes go through the library item store (`itemsFor`, `facets`, `syncLibrary`), which reaches storage only through the `LibraryStorage` interface in `src/lib/library/storage.ts`.
+The chunked adapter (`src/lib/library/chunked-storage.ts`) is the only implementation.
+It replaced the embedded adapter (issue #59), which failed above about 25,000 titles on the 16 MB document limit.
+Each library's items and each user's visible keys are stored as chunks of 1,000 in `LibraryChunk`, published by pointing the `LibraryCache` or `LibraryVisibility` header at a new generation in one update.
+The size limit described below no longer applies; the indexed server-side filtering this spec adds is still open.
+This spec adds a normalized adapter behind that interface; the routes listed below no longer read `LibraryCache` themselves and need no change.
 
 ## Implementation Snapshot
 
@@ -39,7 +49,7 @@ Selection flow:
 
 1. `LibraryCache.find({ plexMachineId, libraryId: { $in } })`
 2. `caches.flatMap(c => c.items)`
-3. `applyFullFilters(allItems, ...)` in memory
+3. the selection pool's predicates (`src/lib/selection/pool.ts`) in memory
 
 ### Target
 
@@ -100,7 +110,7 @@ interface ILibraryItemDoc {
 { plexMachineId: 1, libraryId: 1, overseerrStatus: 1 }
 ```
 
-Use compound indexes aligned to actual filter query patterns from `src/lib/selection/filters.ts` — profile before over-indexing.
+Use compound indexes aligned to actual filter query patterns from `src/lib/selection/pool.ts` — profile before over-indexing.
 
 ### Modified: `LibraryCache`
 
@@ -130,9 +140,9 @@ Public routes unchanged; internal data access changes.
 
 ### Selection query strategy (phase 1)
 
-**Option A — hybrid:** Mongo prefilter on indexed fields (year range, contentRating, overseerrStatus, libraryId), then `applyFullFilters` in memory on reduced set.
+**Option A — hybrid:** Mongo prefilter on indexed fields (year range, contentRating, overseerrStatus, libraryId), then the selection pool's predicates in memory on reduced set.
 
-**Option B — full pipeline:** Port `applyFullFilters` predicates to `$match` stages where possible.
+**Option B — full pipeline:** Port the selection pool's predicates to `$match` stages where possible.
 
 Start with Option A for lower risk; document Option B as follow-up.
 
@@ -184,7 +194,7 @@ None required if API response shapes unchanged.
 - `src/app/api/library/filter-options/route.ts`
 - `src/app/api/selection/random/route.ts`
 - `src/app/api/selection/pool-count/route.ts`
-- `src/lib/selection/filters.ts` (optional query builders)
+- `src/lib/selection/pool.ts` (optional query builders)
 
 **Create:**
 

@@ -1,53 +1,33 @@
-import { NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/auth';
-import { createPlexService } from '@/lib/services/plex-factory';
+import { fetchMachineIdResponseSchema } from '@decidarr/api-contracts';
+import { route } from '@/lib/request/route';
+import { DomainError } from '@/lib/request/errors';
+import { getOrCreateSettings } from '@/lib/models/Settings';
+import { PlexService } from '@/lib/services/plex';
 import { createLogger } from '@/lib/logger';
 
 const logger = createLogger('API:FetchMachineId');
 
 // POST /api/settings/fetch-machine-id
 // Fetches the machineId from the configured Plex server and stores it
-export async function POST() {
-  try {
-    const { plexToken, plexServerUrl, settings } = await requireAdmin();
+export const POST = route({ access: 'admin', response: fetchMachineIdResponseSchema }, async ({ session, reply }) => {
+  const settings = await getOrCreateSettings();
 
-    // If we already have a machineId, return it
-    if (settings.plexMachineId) {
-      logger.debug('MachineId already stored', { machineId: settings.plexMachineId });
-      return NextResponse.json({
-        success: true,
-        machineId: settings.plexMachineId,
-        cached: true,
-      });
-    }
-
-    // Fetch from server
-    logger.info('Fetching machineId from Plex server');
-    const plexService = await createPlexService(plexToken, plexServerUrl);
-    const machineId = await plexService.fetchMachineIdFromServer();
-
-    if (!machineId) {
-      return NextResponse.json(
-        { error: 'Could not fetch machineId from Plex server' },
-        { status: 500 }
-      );
-    }
-
-    // Store it
-    settings.plexMachineId = machineId;
-    await settings.save();
-
-    logger.info('MachineId stored successfully', { machineId });
-    return NextResponse.json({
-      success: true,
-      machineId,
-      cached: false,
-    });
-  } catch (error) {
-    logger.error('Error fetching machineId', { error: (error as Error).message });
-    return NextResponse.json(
-      { error: 'Failed to fetch machineId' },
-      { status: 500 }
-    );
+  if (settings.plexMachineId) {
+    logger.debug('MachineId already stored', { machineId: settings.plexMachineId });
+    return reply({ success: true, machineId: settings.plexMachineId, cached: true });
   }
-}
+
+  logger.info('Fetching machineId from Plex server');
+  const plexService = new PlexService(session.plex.token, session.plex.serverUrl);
+  const machineId = await plexService.fetchMachineIdFromServer();
+
+  if (!machineId) {
+    throw new DomainError('INTEGRATION_UNAVAILABLE', 'Could not fetch machineId from Plex server');
+  }
+
+  settings.plexMachineId = machineId;
+  await settings.save();
+
+  logger.info('MachineId stored successfully', { machineId });
+  return reply({ success: true, machineId, cached: false });
+});

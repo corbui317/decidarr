@@ -1,6 +1,12 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { requireUser, getAccessibleLibraryIds, isAuthError, authErrorStatus } from '@/lib/auth';
-import { createPlexService } from '@/lib/services/plex-factory';
+import {
+  libraryCollectionsResponseSchema,
+  libraryIdsQuerySchema,
+  type PlexCollection,
+} from '@decidarr/api-contracts';
+import { route } from '@/lib/request/route';
+import { getAccessibleLibraryIds } from '@/lib/auth';
+import { getOrCreateSettings } from '@/lib/models/Settings';
+import { isPlexSignInRequired, PlexService } from '@/lib/services/plex';
 import { createLogger } from '@/lib/logger';
 
 // Reads the session and database on every request; never prerender at build time.
@@ -8,28 +14,27 @@ export const dynamic = 'force-dynamic';
 
 const logger = createLogger('API:Collections');
 
-export async function GET(request: NextRequest) {
-  try {
-    const auth = await requireUser();
-
-    const libraryIds = request.nextUrl.searchParams.get('libraryIds');
-    if (!libraryIds) {
-      return NextResponse.json({ collections: [] });
-    }
-
-    const ids = libraryIds.split(',').filter(Boolean);
+export const GET = route(
+  { access: 'user', query: libraryIdsQuerySchema, response: libraryCollectionsResponseSchema },
+  async ({ session, query, reply }) => {
+    const ids = query.libraryIds?.split(',').filter(Boolean) ?? [];
     if (ids.length === 0) {
-      return NextResponse.json({ collections: [] });
+      return reply({ collections: [] });
     }
 
-    const allowed = await getAccessibleLibraryIds(auth, ids);
-    const plexService = await createPlexService(
-      auth.plexToken,
-      auth.plexServerUrl,
-      auth.settings.plexMachineId
+    const settings = await getOrCreateSettings();
+    const allowed = await getAccessibleLibraryIds(
+      {
+        userId: session.userId.toString(),
+        plexToken: session.plex.token,
+        plexServerUrl: session.plex.serverUrl,
+        plexMachineId: settings.plexMachineId || null,
+      },
+      ids
     );
+    const plexService = new PlexService(session.plex.token, session.plex.serverUrl, settings.plexMachineId);
 
-    const allCollections: { ratingKey: string; title: string; childCount: number; libraryId: string }[] = [];
+    const allCollections: PlexCollection[] = [];
 
     await Promise.all(
       allowed.map(async (libraryId) => {
@@ -44,6 +49,7 @@ export async function GET(request: NextRequest) {
             });
           }
         } catch (err) {
+          if (isPlexSignInRequired(err)) throw err;
           logger.warn('Failed to get collections for library', { libraryId, error: (err as Error).message });
         }
       })
@@ -53,13 +59,6 @@ export async function GET(request: NextRequest) {
 
     logger.debug('Fetched collections', { libraryCount: ids.length, collectionCount: allCollections.length });
 
-    return NextResponse.json({ collections: allCollections });
-  } catch (error) {
-    const msg = (error as Error)?.message;
-    if (isAuthError(error)) {
-      return NextResponse.json({ error: msg }, { status: authErrorStatus(error) });
-    }
-    logger.error('Get collections error', { error: msg });
-    return NextResponse.json({ error: 'Failed to get collections' }, { status: 500 });
+    return reply({ collections: allCollections });
   }
-}
+);

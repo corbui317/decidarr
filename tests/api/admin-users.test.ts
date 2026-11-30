@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { clearDatabase } from '../helpers/mongo';
 import {
@@ -8,37 +8,34 @@ import {
   createModernSessionToken,
   seedConfiguredSettings,
   seedTestUser,
+  TEST_ACCOUNT_TOKEN,
 } from '../helpers/auth';
 import { setTestCookie } from '../helpers/cookies';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { User } from '@/lib/models/User';
-
-const plexOAuthMocks = vi.hoisted(() => ({
-  fetchPlexFriends: vi.fn(),
-}));
-
-vi.mock('@/lib/services/plex-oauth', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/services/plex-oauth')>();
-  return {
-    ...actual,
-    fetchPlexFriends: plexOAuthMocks.fetchPlexFriends,
-  };
-});
+import { MobileRefreshToken } from '@/lib/models/MobileRefreshToken';
+import { issueTokenPair, rotateRefreshToken } from '@/lib/mobile-auth/tokens';
+import { fakeIntegrations, fakePlexTv, type SentRequest } from '../helpers/fake-integrations';
 
 import { GET as adminUsersGet } from '@/app/api/admin/users/route';
 import { PUT as adminUserPut } from '@/app/api/admin/users/[plexUserId]/route';
 import { GET as meGet } from '@/app/api/auth/me/route';
 
 describe('Admin users API routes', () => {
+  let sent: SentRequest[];
+
   beforeEach(async () => {
     await clearDatabase();
     clearTestCookies();
     await seedConfiguredSettings();
-    vi.clearAllMocks();
-    plexOAuthMocks.fetchPlexFriends.mockResolvedValue([
-      { id: 'friend-1', username: 'alice', thumb: 'alice.jpg' },
-      { id: 'friend-2', username: 'bob', thumb: 'bob.jpg' },
-    ]);
+    ({ sent } = fakeIntegrations(
+      fakePlexTv({
+        friends: [
+          { id: 'friend-1', username: 'alice', thumb: 'alice.jpg' },
+          { id: 'friend-2', username: 'bob', thumb: 'bob.jpg' },
+        ],
+      })
+    ));
   });
 
   it('returns 403 for non-admin users', async () => {
@@ -50,12 +47,12 @@ describe('Admin users API routes', () => {
     });
     await authenticateTestSession({ user });
 
-    const res = await adminUsersGet();
+    const res = await adminUsersGet(createJsonRequest('http://localhost/api/admin/users', 'GET'));
     const body = await res.json();
 
     expect(res.status).toBe(403);
     expect(body.error).toBe('Forbidden');
-    expect(plexOAuthMocks.fetchPlexFriends).not.toHaveBeenCalled();
+    expect(sent).toEqual([]);
   });
 
   it('lets admins list pending Plex friends and local users', async () => {
@@ -76,7 +73,7 @@ describe('Admin users API routes', () => {
     await settings.save();
     await authenticateTestSession({ user: admin });
 
-    const res = await adminUsersGet();
+    const res = await adminUsersGet(createJsonRequest('http://localhost/api/admin/users', 'GET'));
     const body = await res.json();
 
     expect(res.status).toBe(200);
@@ -91,6 +88,24 @@ describe('Admin users API routes', () => {
         }),
       ])
     );
+    // Listing Friends is the one plex.tv call that needs the Admin's account token.
+    expect(sent.map(({ url, headers }) => [url.pathname, headers.get('X-Plex-Token')])).toEqual([
+      ['/api/v2/friends', TEST_ACCOUNT_TOKEN],
+    ]);
+  });
+
+  it('lists only local users when the Admin holds no readable account token', async () => {
+    const admin = await seedTestUser({ plexUserId: 'admin-user', plexUsername: 'admin', isAdmin: true });
+    await User.updateOne({ _id: admin._id }, { $unset: { plexAccountToken: 1 } });
+    await seedTestUser({ plexUserId: 'local-friend', plexUsername: 'dave', isAdmin: false });
+    await authenticateTestSession({ user: admin });
+
+    const res = await adminUsersGet(createJsonRequest('http://localhost/api/admin/users', 'GET'));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.users.map((u: { id: string }) => u.id)).toEqual(['local-friend']);
+    expect(sent).toEqual([]);
   });
 
   it('approves users by adding them to configured visibility and user state', async () => {
@@ -154,7 +169,39 @@ describe('Admin users API routes', () => {
     expect(revokedUser?.sessionVersion).toBe(1);
 
     setTestCookie('decidarr_session', staleSession);
-    const meRes = await meGet();
+    const meRes = await meGet(createJsonRequest('http://localhost/api/auth/me', 'GET'));
     expect(meRes.status).toBe(401);
+  });
+
+  it('revoking a Friend also revokes all of their mobile refresh tokens', async () => {
+    const admin = await seedTestUser({
+      plexUserId: 'admin-user',
+      plexUsername: 'admin',
+      isAdmin: true,
+      isApproved: true,
+    });
+    const targetUser = await seedTestUser({
+      plexUserId: 'friend-1',
+      plexUsername: 'alice',
+      isAdmin: false,
+      isApproved: true,
+    });
+    const tokens = await issueTokenPair(targetUser, 'friends-phone');
+    await authenticateTestSession({ user: admin });
+
+    const req = createJsonRequest('http://localhost/api/admin/users/friend-1', 'PUT', {
+      approved: false,
+    });
+    const res = await adminUserPut(req as NextRequest, {
+      params: Promise.resolve({ plexUserId: 'friend-1' }),
+    });
+    expect(res.status).toBe(200);
+
+    const stored = await MobileRefreshToken.findOne({ userId: targetUser._id });
+    expect(stored?.revokedAt).toBeInstanceOf(Date);
+
+    await expect(rotateRefreshToken(tokens.refreshToken, 'friends-phone')).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
   });
 });

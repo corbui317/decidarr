@@ -9,12 +9,13 @@ import {
   Alert,
 } from 'react-native';
 import { Redirect } from 'expo-router';
+import { DEFAULT_FILTERS, type SelectionParameters } from '@decidarr/api-contracts';
 import { useAuth } from '@/auth/AuthProvider';
 import { useSync } from '@/sync/SyncProvider';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { SpinResult } from '@/components/SpinResult';
 import { coreApi } from '@/api/client';
-import { canSpin } from '@/sync/state';
+import { canSpin, requiresSignIn } from '@/sync/state';
 import { getCachedPreferences } from '@/db/database';
 
 interface SpinResultData {
@@ -41,10 +42,6 @@ export default function SpinScreen() {
       }
     })();
   }, [sync.lastSyncAt]);
-
-  if (!auth.user) {
-    return <Redirect href="/login" />;
-  }
 
   const spinAllowed = canSpin(sync.state, auth.isOnline);
 
@@ -75,36 +72,37 @@ export default function SpinScreen() {
         throw new Error('Select at least one library in Settings.');
       }
 
-      const response = await coreApi.spin(token, {
+      const response = await coreApi.spin({
         libraryIds,
         mediaType: (prefs?.defaultMediaType as 'movie' | 'show') ?? 'movie',
-        filters: (prefs?.savedFilters as Record<string, unknown>) ?? {},
+        filters: (prefs?.savedFilters as SelectionParameters['filters']) ?? DEFAULT_FILTERS,
         tvSelectionMode: prefs?.tvSelectionMode as 'show' | 'episode' | undefined,
       });
 
       setResult({
-        title: response.item.title,
-        year: response.item.year,
-        plexId: response.item.plexId,
-        mediaType: response.item.mediaType,
-        playLinks: response.item.playLinks,
-      });
-
-      await coreApi.recordSpinHistory(token, {
-        plexId: response.item.plexId,
-        title: response.item.title,
-        mediaType: response.item.mediaType,
-        thumbPath: response.item.thumbPath,
-        year: response.item.year,
-        libraryIds,
-        poolSizeAtSpin: response.poolSize,
+        title: response.selection.title,
+        year: response.selection.year,
+        plexId: response.selection.plexId,
+        mediaType: response.selection.type,
+        playLinks: response.playLinks ?? undefined,
       });
     } catch (err) {
+      if (requiresSignIn(err)) {
+        // Signing out keeps the local cache and takes the user to the sign-in screen.
+        Alert.alert('Sign in again', (err as Error).message);
+        await auth.logout(false);
+        return;
+      }
       setError((err as Error).message);
     } finally {
       setSpinning(false);
     }
   }, [auth, libraries, spinAllowed]);
+
+  // After every hook, so signing out from a spin re-renders with the same hooks.
+  if (!auth.user) {
+    return <Redirect href="/login" />;
+  }
 
   return (
     <View style={styles.container}>

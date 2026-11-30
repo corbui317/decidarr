@@ -1,40 +1,21 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { connectDB } from '@/lib/db';
-import { requireMobileUser } from '@/lib/mobile-auth/context';
-import { isAuthError, authErrorStatus } from '@/lib/auth';
-import { applyMutations, validateMutationBatch } from '@/lib/sync/service';
-import { createLogger } from '@/lib/logger';
+import { syncMutationBatchResponseSchema, syncMutationsBodySchema } from '@decidarr/api-contracts';
+import { route } from '@/lib/request/route';
+import { DomainError } from '@/lib/request/errors';
+import { User } from '@/lib/models/User';
+import { applyMutations } from '@/lib/sync/service';
 
-const logger = createLogger('API:SyncMutations');
-
-export async function POST(request: NextRequest) {
-  try {
-    await connectDB();
-    const auth = await requireMobileUser(request);
-    const body = await request.json();
-
-    if (!body || typeof body !== 'object' || !Array.isArray(body.mutations)) {
-      return NextResponse.json({ error: 'mutations array is required' }, { status: 400 });
+export const POST = route(
+  { access: 'user', body: syncMutationsBodySchema, response: syncMutationBatchResponseSchema },
+  async ({ session, body, reply }) => {
+    if (session.credential !== 'bearer') {
+      throw new DomainError('UNAUTHENTICATED');
     }
 
-    let mutations;
-    try {
-      mutations = validateMutationBatch(body.mutations);
-    } catch (err) {
-      return NextResponse.json({ error: (err as Error).message }, { status: 400 });
+    const user = await User.findById(session.userId);
+    if (!user) {
+      throw new DomainError('UNAUTHENTICATED');
     }
 
-    const result = await applyMutations(auth.user, mutations);
-    return NextResponse.json(result);
-  } catch (error) {
-    const msg = (error as Error)?.message;
-    if (isAuthError(error)) {
-      return NextResponse.json(
-        { error: error.message, code: error.code },
-        { status: authErrorStatus(error) }
-      );
-    }
-    logger.error('Sync mutations failed', { error: msg });
-    return NextResponse.json({ error: 'Failed to apply mutations' }, { status: 500 });
+    return reply(await applyMutations(user, body.mutations));
   }
-}
+);
