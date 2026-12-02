@@ -308,6 +308,7 @@ export default function Dashboard() {
                       variant={activeVariant}
                       result={pendingResult.selection as PlexItem}
                       speed={animationSpeed}
+                      otherTitles={pendingResult.otherTitles}
                       onComplete={handleAnimationComplete}
                     />
                   </motion.div>
