@@ -99,7 +99,7 @@ describe('Spin records history on the server', () => {
     const [entry] = await history();
     expect(Object.keys(entry).sort()).toEqual(
       [
-        '__v', '_id', 'createdAt', 'filtersSnapshot', 'libraryIds', 'mediaType', 'plexId',
+        '_id', 'createdAt', 'filtersSnapshot', 'libraryIds', 'mediaType', 'plexId',
         'poolSizeAtSpin', 'spunAt', 'title', 'updatedAt', 'userId', 'year',
       ]
     );
