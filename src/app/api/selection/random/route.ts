@@ -5,7 +5,7 @@ import { PlexService } from '@/lib/services/plex';
 import { TMDbService } from '@/lib/services/tmdb';
 import { loadPool, POOL_PROBLEMS } from '@/lib/selection/pool';
 import { recordSpin } from '@/lib/user-data';
-import { sanitizeLibraryItemForClient } from '@/lib/plex-image';
+import { resolveItemImageUrls, sanitizeLibraryItemForClient } from '@/lib/plex-image';
 import { selectionRequestBodySchema, selectionResultResponseSchema } from '@decidarr/api-contracts';
 import type { SelectionResultResponse, TmdbMatch } from '@decidarr/api-contracts';
 
@@ -64,8 +64,15 @@ export const POST = route(
       poolSizeAtSpin: pool.count,
     });
 
+    // The cached title and the fresh one can differ, so neither may appear among the others.
+    const otherTitles = pool.others([picked.title, selection.title], 6).map((item) => ({
+      title: item.title,
+      thumbPath: resolveItemImageUrls(item).thumbPath,
+    }));
+
     return reply({
       selection,
+      otherTitles,
       playLinks,
       stats: { totalMatches: pool.count },
       tvSelectionMode: body.tvSelectionMode,

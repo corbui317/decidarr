@@ -128,3 +128,73 @@ describe('Plinko drop', () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Plinko board', () => {
+  const OTHERS = ['Alien', 'Brazil', 'Casino', 'Dune', 'Eraserhead', 'Fargo'].map((title) => ({ title }));
+
+  function renderBoard({ slot = 3, otherTitles = OTHERS, reducedMotion = false } = {}) {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: reducedMotion,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const onComplete = vi.fn();
+    const { container } = render(
+      <SpinAnimationPlayer
+        variant="plinko"
+        result={{ title: 'Heat' } as never}
+        otherTitles={otherTitles}
+        // The middle of the range that picks this slot.
+        random={() => (slot + 0.5) / 7}
+        speed="normal"
+        onComplete={onComplete}
+      />
+    );
+    const slots = () => screen.getAllByTestId('plinko-slot').map((el) => el.textContent);
+    /** The slot the ball is over: the seven slots share the board's width equally. */
+    const ballSlot = () => {
+      const { left, top } = screen.getByTestId('plinko-ball').style;
+      expect(parseFloat(top)).toBe(92);
+      return Math.floor((parseFloat(left) / 100) * 7);
+    };
+    return { container, onComplete, slots, ballSlot };
+  }
+
+  it.each([0, 1, 2, 3, 4, 5, 6])('can draw slot %i: the ball ends there and it shows the pick', (slot) => {
+    const { slots, ballSlot } = renderBoard({ slot });
+
+    frame(AFTER_END);
+
+    expect(slots()).toHaveLength(7);
+    expect(ballSlot()).toBe(slot);
+    expect(slots()[slot]).toBe('Heat');
+  });
+
+  it('shows the other titles in the other slots, in order', () => {
+    const { slots } = renderBoard({ slot: 2 });
+    expect(slots()).toEqual(['Alien', 'Brazil', 'Heat', 'Casino', 'Dune', 'Eraserhead', 'Fargo']);
+  });
+
+  it.each([
+    ['a small pool', OTHERS.slice(0, 2), ['Alien', 'Brazil', '', 'Heat', '', '', '']],
+    ['a pool of one', [], ['', '', '', 'Heat', '', '', '']],
+  ])('leaves the extra slots empty for %s, with no placeholder labels', (_name, otherTitles, expected) => {
+    const { container, slots } = renderBoard({ otherTitles });
+    expect(slots()).toEqual(expected);
+    frame(AFTER_END);
+    expect(container.textContent).not.toMatch(/Slot \d/);
+  });
+
+  it.each([
+    ['Skip', false, () => fireEvent.click(screen.getByRole('button', { name: /skip/i }))],
+    ['Esc', false, () => fireEvent.keyDown(document, { key: 'Escape' })],
+    ['Reduced motion', true, () => {}],
+  ])('%s puts the ball in the drawn slot at once', (_name, reducedMotion, end) => {
+    const { onComplete, ballSlot } = renderBoard({ slot: 6, reducedMotion });
+
+    end();
+
+    expect(ballSlot()).toBe(6);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+});
