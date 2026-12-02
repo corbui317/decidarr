@@ -70,7 +70,8 @@ export const PlinkoAnimation = forwardRef<SpinAnimationHandle, PlinkoAnimationPr
       const start = performance.now();
 
       const tick = (now: number) => {
-        const t = Math.min((now - start) / durationMs, 1);
+        // A frame's timestamp can be earlier than `start`, so clamp below as well as above.
+        const t = Math.max(0, Math.min((now - start) / durationMs, 1));
         const eased = 1 - Math.pow(1 - t, 2);
         const pathIndex = eased * (path.length - 1);
         const i = Math.floor(pathIndex);
