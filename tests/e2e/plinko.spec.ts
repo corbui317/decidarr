@@ -11,10 +11,10 @@ test.describe('Plinko', () => {
     await page.goto('/');
     await completeSetupWizard(page);
     const saved = await page.evaluate(async () => {
-      const res = await fetch('/api/settings', {
+      const res = await fetch('/api/users/me/preferences', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ uiPreferences: { animationStyle: 'plinko' } }),
+        body: JSON.stringify({ animationStyle: 'plinko' }),
       });
       return res.status;
     });
