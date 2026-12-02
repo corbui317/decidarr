@@ -25,6 +25,39 @@ async function save(page: Page, choice: { style?: string; speed?: string }) {
   await closeSettings(page);
 }
 
+const backToMachine = (page: Page) => page.getByRole('button', { name: 'Back to Machine' }).click();
+
+/** Spins, checks which animation renders, then skips it and returns to the machine. */
+async function expectSpinToPlay(page: Page, style: string) {
+  await spinButton(page).click();
+  await expect(animation(page)).toHaveAttribute('data-animation', style);
+  await page.getByRole('button', { name: 'Skip (Esc)' }).click();
+  await backToMachine(page);
+}
+
+/** Spins and returns how long the Plinko animation stayed on screen, timed in the browser. */
+async function timePlinkoSpin(page: Page) {
+  const duration = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let start: number | null = null;
+        const observer = new MutationObserver(() => {
+          const playing = document.querySelector('[data-animation="plinko"]') !== null;
+          if (playing && start === null) start = performance.now();
+          if (!playing && start !== null) {
+            observer.disconnect();
+            resolve(performance.now() - start);
+          }
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+      })
+  );
+  await spinButton(page).click();
+  const ms = await duration;
+  await backToMachine(page);
+  return ms;
+}
+
 test.describe('Saved spin animation preferences', () => {
   test.beforeEach(async ({ page, request }) => {
     test.setTimeout(90000);
@@ -38,5 +71,74 @@ test.describe('Saved spin animation preferences', () => {
     await save(page, { style: 'Roulette Wheel' });
     await spinButton(page).click();
     await expect(animation(page)).toHaveAttribute('data-animation', 'roulette');
+  });
+
+  test('every saved style renders on the next Spin, including Plinko back to Slots', async ({ page }) => {
+    for (const [label, style] of [
+      ['Roulette Wheel', 'roulette'],
+      ['Wheel of Fortune', 'wheel'],
+      ['Plinko', 'plinko'],
+      ['Slots', 'slots'],
+    ]) {
+      await save(page, { style: label });
+      await expectSpinToPlay(page, style);
+    }
+  });
+
+  test('a saved speed changes how long the next Plinko Spin runs', async ({ page }) => {
+    await save(page, { style: 'Plinko', speed: 'Normal' });
+    const normal = await timePlinkoSpin(page);
+    await save(page, { speed: 'Dramatic' });
+    const dramatic = await timePlinkoSpin(page);
+    await save(page, { speed: 'Fast' });
+    const fast = await timePlinkoSpin(page);
+
+    // Nominal 3.6s / 6.3s / 2.0s; the margins absorb a slow runner.
+    expect(dramatic).toBeGreaterThan(normal + 1000);
+    expect(fast).toBeLessThan(normal - 700);
+  });
+
+  test('saved Random resolves a style on each Spin', async ({ page }) => {
+    await save(page, { style: 'Random' });
+    for (const [roll, style] of [
+      [0.3, 'roulette'],
+      [0.6, 'wheel'],
+    ] as const) {
+      await page.evaluate((value) => {
+        Math.random = () => value;
+      }, roll);
+      await expectSpinToPlay(page, style);
+    }
+  });
+
+  test('closing Settings without saving keeps the saved style', async ({ page }) => {
+    await save(page, { style: 'Wheel of Fortune' });
+    await chooseInSettings(page, { style: 'Roulette Wheel' });
+    await closeSettings(page);
+    await expectSpinToPlay(page, 'wheel');
+  });
+
+  test('a failed save shows the error and keeps the saved style', async ({ page }) => {
+    await save(page, { style: 'Wheel of Fortune' });
+    await page.route('**/api/users/me/preferences', (route) =>
+      route.request().method() === 'PUT'
+        ? route.fulfill({ status: 500, json: { error: 'Preferences store is down', code: 'INTERNAL' } })
+        : route.continue()
+    );
+    await chooseInSettings(page, { style: 'Roulette Wheel' });
+    await page.getByRole('button', { name: 'Save Preferences' }).click();
+    await expect(page.getByText('Preferences store is down')).toBeVisible();
+    await closeSettings(page);
+    await expectSpinToPlay(page, 'wheel');
+  });
+
+  test('the saved style and speed still apply after a reload', async ({ page }) => {
+    await save(page, { style: 'Plinko', speed: 'Normal' });
+    const normal = await timePlinkoSpin(page);
+    await save(page, { speed: 'Dramatic' });
+    await page.reload();
+    await selectMovies(page);
+
+    expect(await timePlinkoSpin(page)).toBeGreaterThan(normal + 1000);
   });
 });
