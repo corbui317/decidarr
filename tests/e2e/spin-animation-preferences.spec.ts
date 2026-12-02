@@ -53,6 +53,8 @@ async function timePlinkoSpin(page: Page) {
       })
   );
   await spinButton(page).click();
+  // Fails in seconds, readably, if another animation (or none) plays.
+  await expect(animation(page)).toHaveAttribute('data-animation', 'plinko');
   const ms = await duration;
   await backToMachine(page);
   return ms;
@@ -132,13 +134,23 @@ test.describe('Saved spin animation preferences', () => {
     await expectSpinToPlay(page, 'wheel');
   });
 
-  test('the saved style and speed still apply after a reload', async ({ page }) => {
-    await save(page, { style: 'Plinko', speed: 'Normal' });
-    const normal = await timePlinkoSpin(page);
-    await save(page, { speed: 'Dramatic' });
-    await page.reload();
-    await selectMovies(page);
+  // The delayed variant holds back the preferences the reloaded dashboard applies.
+  for (const delayMs of [0, 4000]) {
+    test(`the saved style and speed still apply after a reload (preferences delayed ${delayMs}ms)`, async ({ page }) => {
+      await save(page, { style: 'Plinko', speed: 'Normal' });
+      const normal = await timePlinkoSpin(page);
+      await save(page, { speed: 'Dramatic' });
+      await page.route('**/api/auth/me', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        await route.continue();
+      });
+      await page.reload();
+      // Nothing on screen shows that the preferences arrived; an idle network means every
+      // /api/auth/me reply, including the dashboard's, is in.
+      await page.waitForLoadState('networkidle');
+      await selectMovies(page);
 
-    expect(await timePlinkoSpin(page)).toBeGreaterThan(normal + 1000);
-  });
+      expect(await timePlinkoSpin(page)).toBeGreaterThan(normal + 1000);
+    });
+  }
 });
