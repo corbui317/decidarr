@@ -113,8 +113,14 @@ describe('Plinko drop', () => {
     frame(START + 500);
     expect(onComplete).not.toHaveBeenCalled();
 
+    // Assert before any further frame: a late frame would land the ball on its own.
     end();
+    expect(ball()).toEqual(LANDED);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+
     end();
+    frame(START + 1000);
+    expect(ball()).toEqual(LANDED);
     frame(AFTER_END);
 
     expect(ball()).toEqual(LANDED);
