@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, fm/spec-18-integration]
+    branches: [main, fm/spec-18-integration, fm/spec-67-integration]
 
 permissions:
   contents: read
