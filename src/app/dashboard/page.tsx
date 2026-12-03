@@ -101,8 +101,6 @@ export default function Dashboard() {
       const detail = (event as CustomEvent<{
         animationStyle?: AnimationStyle;
         animationSpeed?: AnimationSpeed;
-        defaultMediaType?: MediaType;
-        tvSelectionMode?: TvSelectionMode;
       }>).detail;
 
       if (detail?.animationStyle) {
@@ -110,12 +108,6 @@ export default function Dashboard() {
       }
       if (detail?.animationSpeed) {
         setAnimationSpeed(detail.animationSpeed);
-      }
-      if (detail?.defaultMediaType) {
-        setMediaType(detail.defaultMediaType);
-      }
-      if (detail?.tvSelectionMode) {
-        setTvSelectionMode(detail.tvSelectionMode);
       }
     };
 

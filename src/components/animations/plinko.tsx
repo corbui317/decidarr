@@ -111,7 +111,7 @@ export const PlinkoAnimation = forwardRef<SpinAnimationHandle, PlinkoAnimationPr
     slots.splice(winnerSlot, 0, result);
 
     return (
-      <div className="flex flex-col items-center">
+      <div className="flex flex-col items-center" data-animation="plinko">
         <div className="relative w-72 h-80 bg-gradient-to-b from-gray-900 to-gray-800 rounded-xl border-2 border-decidarr-primary p-2">
           {/* Pegs */}
           {Array.from({ length: ROWS }).map((_, row) =>

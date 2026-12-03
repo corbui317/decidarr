@@ -33,3 +33,7 @@ _Avoid_: Candidates, selection set
 **Spin**:
 One random pick from a Pool, recorded in that person's spin history.
 _Avoid_: Roll, random selection, pick
+
+**Spin animation**:
+The visual played between a Spin and its result.
+_Avoid_: Spin effect, spinner

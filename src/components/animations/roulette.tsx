@@ -90,7 +90,7 @@ export const RouletteAnimation = forwardRef<SpinAnimationHandle, RouletteAnimati
     }, [reducedMotion, targetRotation, speed, finish]);
 
     return (
-      <div className="flex flex-col items-center">
+      <div className="flex flex-col items-center" data-animation="roulette">
         <div className="relative w-72 h-72">
           <div className="absolute -top-2 left-1/2 -translate-x-1/2 z-10 text-2xl">▼</div>
           <motion.div
