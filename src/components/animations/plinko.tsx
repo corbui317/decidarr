@@ -9,6 +9,8 @@ import type { SpinAnimationHandle } from './SpinAnimationHandle';
 
 const ROWS = 6;
 const SLOT_COUNT = 7;
+/** How long the landed board stays up before the result screen replaces it. */
+const LANDED_PAUSE_MS = 1200;
 
 /** The horizontal centre of a slot, in % of the board: the slots share its width equally. */
 const slotCentre = (slot: number) => ((slot + 0.5) / SLOT_COUNT) * 100;
@@ -32,34 +34,24 @@ export const PlinkoAnimation = forwardRef<SpinAnimationHandle, PlinkoAnimationPr
     const [ballX, setBallX] = useState(50);
     const [ballY, setBallY] = useState(4);
     const [landed, setLanded] = useState(false);
-    const completedRef = useRef(false);
     const rafRef = useRef<number | null>(null);
-
-    const finish = useCallback(() => {
-      if (completedRef.current) return;
-      completedRef.current = true;
-      onComplete();
-    }, [onComplete]);
 
     const skip = useCallback(() => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       setBallX(slotCentre(winnerSlot));
       setBallY(92);
       setLanded(true);
-      finish();
-    }, [winnerSlot, finish]);
+    }, [winnerSlot]);
 
     useImperativeHandle(ref, () => ({ skip, duration: speed }), [skip, speed]);
 
     useEffect(() => {
-      completedRef.current = false;
       const targetX = slotCentre(winnerSlot);
 
       if (reducedMotion) {
         setBallX(targetX);
         setBallY(92);
         setLanded(true);
-        finish();
         return;
       }
 
@@ -95,7 +87,6 @@ export const PlinkoAnimation = forwardRef<SpinAnimationHandle, PlinkoAnimationPr
           rafRef.current = requestAnimationFrame(tick);
         } else {
           setLanded(true);
-          finish();
         }
       };
 
@@ -103,7 +94,14 @@ export const PlinkoAnimation = forwardRef<SpinAnimationHandle, PlinkoAnimationPr
       return () => {
         if (rafRef.current) cancelAnimationFrame(rafRef.current);
       };
-    }, [reducedMotion, speed, winnerSlot, finish]);
+    }, [reducedMotion, speed, winnerSlot]);
+
+    // `landed` turns true only once, so a second Skip or Esc neither restarts the pause nor completes twice.
+    useEffect(() => {
+      if (!landed) return;
+      const timer = setTimeout(onComplete, LANDED_PAUSE_MS);
+      return () => clearTimeout(timer);
+    }, [landed, onComplete]);
 
     // The pick takes the drawn slot; the others fill the rest left to right, leaving any spare ones empty.
     const slots: (OtherTitle | undefined)[] = otherTitles.slice(0, SLOT_COUNT - 1);

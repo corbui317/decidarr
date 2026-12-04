@@ -6,7 +6,7 @@ test.describe('Plinko', () => {
     await resetE2eDatabase(request);
   });
 
-  test('the ball lands in the slot showing the picked title, then the result shows', async ({ page }) => {
+  test('the ball lands in the slot showing the picked title, highlighted, before the result shows', async ({ page }) => {
     test.setTimeout(60000);
     await page.goto('/');
     await completeSetupWizard(page);
@@ -26,29 +26,33 @@ test.describe('Plinko', () => {
     const spin = page.getByRole('button', { name: 'Spin for a random pick' });
     await expect(spin).toBeEnabled({ timeout: 15000 });
 
-    // The result screen replaces the board as the ball lands, so keep what each painted frame showed of it.
+    // Watch from inside the page, so no polling window can miss the landed board.
     await page.evaluate(() => {
-      const sample = () => {
-        const ball = document.querySelector<HTMLElement>('[data-testid="plinko-ball"]');
-        if (ball) {
-          const { left, width } = ball.getBoundingClientRect();
-          const centre = left + width / 2;
-          const slots = [...document.querySelectorAll<HTMLElement>('[data-testid="plinko-slot"]')];
-          const under = slots.find((slot) => {
-            const box = slot.getBoundingClientRect();
-            return centre >= box.left && centre <= box.right;
-          });
-          Object.assign(window, {
-            lastBoard: {
-              depth: parseFloat(ball.style.top),
-              landedOn: under?.textContent,
-              titles: slots.map((slot) => slot.textContent ?? ''),
-            },
-          });
-        }
-        requestAnimationFrame(sample);
+      const seen: Record<string, unknown> = {};
+      Object.assign(window, { seen });
+      const resultShown = () => document.body.textContent!.includes('Spin Again');
+      const readBoard = () => {
+        const highlighted = document.querySelector<HTMLElement>('[data-testid="plinko-slot"].ring-2')!;
+        const ball = document.querySelector<HTMLElement>('[data-testid="plinko-ball"]')!;
+        const { left, width } = ball.getBoundingClientRect();
+        const box = highlighted.getBoundingClientRect();
+        const slots = [...document.querySelectorAll('[data-testid="plinko-slot"]')];
+        seen.board = {
+          depth: parseFloat(ball.style.top),
+          ballOverHighlight: left + width / 2 >= box.left && left + width / 2 <= box.right,
+          highlighted: highlighted.textContent,
+          titles: slots.map((slot) => slot.textContent ?? ''),
+          resultShown: resultShown(),
+        };
       };
-      sample();
+      new MutationObserver(() => {
+        if (seen.landedAt === undefined && document.querySelector('[data-testid="plinko-slot"].ring-2')) {
+          seen.landedAt = performance.now();
+          // Read once the ball's position is painted too.
+          requestAnimationFrame(() => requestAnimationFrame(readBoard));
+        }
+        if (seen.resultAt === undefined && resultShown()) seen.resultAt = performance.now();
+      }).observe(document.body, { subtree: true, childList: true, attributes: true });
     });
 
     const reply = page.waitForResponse((res) => res.url().endsWith('/api/selection/random'));
@@ -56,13 +60,33 @@ test.describe('Plinko', () => {
     const { selection, otherTitles } = await (await reply).json();
 
     await expect(page.getByRole('button', { name: 'Spin Again' })).toBeVisible({ timeout: 15000 });
-    const { depth, landedOn, titles } = await page.evaluate(
-      () => (window as unknown as { lastBoard: { depth: number; landedOn: string; titles: string[] } }).lastBoard
+    const { board, landedAt, resultAt } = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            seen: {
+              board: {
+                depth: number;
+                ballOverHighlight: boolean;
+                highlighted: string;
+                titles: string[];
+                resultShown: boolean;
+              };
+              landedAt: number;
+              resultAt: number;
+            };
+          }
+        ).seen
     );
 
+    const { depth, ballOverHighlight, highlighted, titles, resultShown } = board;
+    expect(resultShown).toBe(false);
+    // Longer than the screen's fade alone, which is all there was without the pause. A slow machine only widens it.
+    expect(resultAt - landedAt).toBeGreaterThan(900);
     // The ball rests at 92% of the board's height.
     expect(depth).toBeGreaterThan(90);
-    expect(landedOn).toBe(selection.title);
+    expect(ballOverHighlight).toBe(true);
+    expect(highlighted).toBe(selection.title);
     expect(titles.filter(Boolean).sort()).toEqual(
       [selection.title, ...otherTitles.map((other: { title: string }) => other.title)].sort()
     );

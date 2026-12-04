@@ -11,7 +11,7 @@ vi.mock('framer-motion', async () => {
       void animate;
       return createElement(tag, props);
     };
-  return { motion: { div: plain('div'), p: plain('p'), button: plain('button') } };
+  return { motion: { div: plain('div'), p: plain('p'), span: plain('span'), button: plain('button') } };
 });
 
 const START = 1000;
@@ -28,7 +28,11 @@ function frame(timestamp: number) {
   act(() => due.forEach((callback) => callback(timestamp)));
 }
 
+/** Longer than the pause on the landed board. */
+const pause = () => act(() => vi.advanceTimersByTime(1500));
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   frames = new Map();
   nextFrameId = 1;
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
@@ -46,6 +50,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -92,6 +97,7 @@ describe('Plinko drop', () => {
 
     frame(AFTER_END);
     expect(ball()).toEqual(LANDED);
+    pause();
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
@@ -100,6 +106,7 @@ describe('Plinko drop', () => {
 
     frame(AFTER_END);
     frame(AFTER_END + 16);
+    pause();
 
     expect(ball()).toEqual(LANDED);
     expect(screen.getByText('Heat', { selector: 'p' })).toBeInTheDocument();
@@ -117,7 +124,7 @@ describe('Plinko drop', () => {
     // Assert before any further frame: a late frame would land the ball on its own.
     end();
     expect(ball()).toEqual(LANDED);
-    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).not.toHaveBeenCalled();
 
     end();
     frame(START + 1000);
@@ -126,6 +133,7 @@ describe('Plinko drop', () => {
 
     expect(ball()).toEqual(LANDED);
     expect(screen.getByText('Heat', { selector: 'p' })).toBeInTheDocument();
+    pause();
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 });
@@ -196,20 +204,13 @@ describe('Plinko board', () => {
     end();
 
     expect(ballSlot()).toBe(6);
+    pause();
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('Plinko pause on the landed board', () => {
   const RESULT = 'Your fate has been decided!';
-
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
 
   /** Swaps the board for the result screen on completion, as the dashboard does. */
   function Screen({ onComplete }: { onComplete: () => void }) {
@@ -273,6 +274,36 @@ describe('Plinko pause on the landed board', () => {
     esc();
     frame(AFTER_END);
     wait(60_000);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the other animations do not pause', () => {
+  function renderStyle(variant: 'slots' | 'roulette' | 'wheel') {
+    const onComplete = vi.fn();
+    render(
+      <SpinAnimationPlayer variant={variant} result={{ title: 'Heat' } as never} speed="normal" onComplete={onComplete} />
+    );
+    return onComplete;
+  }
+
+  it.each(['slots', 'roulette', 'wheel'] as const)('%s completes on Skip at once', (variant) => {
+    const onComplete = renderStyle(variant);
+    fireEvent.click(screen.getByRole('button', { name: /skip/i }));
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['roulette', 'wheel'] as const)('%s completes on the frame that ends it', (variant) => {
+    const onComplete = renderStyle(variant);
+    frame(AFTER_END);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('slots completes as the last reel stops, 2200 ms in', () => {
+    const onComplete = renderStyle('slots');
+    act(() => vi.advanceTimersByTime(2199));
+    expect(onComplete).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 });
