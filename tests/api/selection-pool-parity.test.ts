@@ -268,6 +268,30 @@ describe('Selection pool: pool count equals what Spin can pick', () => {
       expect(otherTitles ?? []).toHaveLength(others);
     });
 
+    it('never offers the freshly fetched title of the pick, when it differs from the cached one', async () => {
+      const items = films(4);
+      await seedLibraryView(user, items);
+      // Plex now calls every item "Film 1": the cache is out of date.
+      fakePlexServer(items.map((item) => ({ ...item, title: 'Film 1' })));
+      // Picks the first item, cached as "Film 0".
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+
+      const { selection, otherTitles } = await spinOnce(lib1({}));
+
+      expect(selection.title).toBe('Film 1');
+      expect(otherTitles!.map((other) => other.title).sort()).toEqual(['Film 2', 'Film 3']);
+    });
+
+    it('draws the other titles in a shuffled order, not the library order', async () => {
+      // Every draw lands mid-range: the pick is "Film 5".
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
+
+      const { selection, otherTitles } = await spinPoolOf(films(10));
+
+      expect(selection.title).toBe('Film 5');
+      expect(otherTitles!.map((other) => other.title)).toEqual([0, 6, 2, 7, 4, 8].map((i) => `Film ${i}`));
+    });
+
     it('offers a title two items share only once, and never the picked title', async () => {
       const copies = films(4).map((item, i) => ({ ...item, title: i < 2 ? 'Twin' : 'Other' }));
       const { selection, otherTitles } = await spinPoolOf(copies);
