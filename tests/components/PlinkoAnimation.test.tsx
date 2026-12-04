@@ -1,4 +1,5 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { useState } from 'react';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import SpinAnimationPlayer from '@/components/SpinAnimationPlayer';
 
@@ -195,6 +196,83 @@ describe('Plinko board', () => {
     end();
 
     expect(ballSlot()).toBe(6);
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Plinko pause on the landed board', () => {
+  const RESULT = 'Your fate has been decided!';
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Swaps the board for the result screen on completion, as the dashboard does. */
+  function Screen({ onComplete }: { onComplete: () => void }) {
+    const [done, setDone] = useState(false);
+    if (done) return <h2>{RESULT}</h2>;
+    return (
+      <SpinAnimationPlayer
+        variant="plinko"
+        result={{ title: 'Heat' } as never}
+        random={() => 5.5 / 7}
+        speed="normal"
+        onComplete={() => {
+          onComplete();
+          setDone(true);
+        }}
+      />
+    );
+  }
+
+  const skip = () => fireEvent.click(screen.getByRole('button', { name: /skip/i }));
+  const esc = () => fireEvent.keyDown(document, { key: 'Escape' });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  function expectLandedBoard() {
+    const slot = screen.getAllByTestId('plinko-slot')[5];
+    expect(slot).toHaveTextContent('Heat');
+    expect(slot).toHaveClass('ring-2');
+    expect(screen.getByText('Heat', { selector: 'p' })).toBeInTheDocument();
+    const { left, top } = screen.getByTestId('plinko-ball').style;
+    expect(parseFloat(top)).toBe(92);
+    expect(Math.floor((parseFloat(left) / 100) * 7)).toBe(5);
+    expect(screen.queryByText(RESULT)).not.toBeInTheDocument();
+  }
+
+  it.each([
+    ['the drop ending', false, () => frame(AFTER_END)],
+    ['Skip', false, skip],
+    ['Esc', false, esc],
+    ['reduced motion, with no drop', true, () => {}],
+  ])('holds the landed board after %s, then shows the result once', (_name, reducedMotion, land) => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: reducedMotion,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const onComplete = vi.fn();
+    render(<Screen onComplete={onComplete} />);
+
+    land();
+    expectLandedBoard();
+    wait(500);
+    // A second Skip or Esc during the pause neither cuts it short nor restarts it.
+    skip();
+    esc();
+    wait(499);
+    expectLandedBoard();
+    expect(onComplete).not.toHaveBeenCalled();
+
+    wait(501);
+    expect(screen.getByText(RESULT)).toBeInTheDocument();
+    esc();
+    frame(AFTER_END);
+    wait(60_000);
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 });
