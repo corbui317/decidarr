@@ -105,8 +105,8 @@ export const WheelOfFortuneAnimation = forwardRef<SpinAnimationHandle, WheelAnim
     return (
       <div className="flex flex-col items-center">
         <div className="relative w-64 h-60 overflow-hidden rounded-xl border-4 border-yellow-400 bg-gray-900 shadow-2xl">
-          <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 z-10 flex justify-center pointer-events-none">
-            <div className="w-0 h-0 border-l-[14px] border-r-[14px] border-t-[20px] border-l-transparent border-r-transparent border-t-yellow-300" />
+          <div className="absolute right-0 top-1/2 -translate-y-1/2 z-10 flex justify-end pointer-events-none">
+            <div className="w-0 h-0 border-y-[12px] border-r-[18px] border-y-transparent border-r-yellow-300" />
           </div>
           <div
             className="absolute left-0 right-0 transition-none"
@@ -115,7 +115,7 @@ export const WheelOfFortuneAnimation = forwardRef<SpinAnimationHandle, WheelAnim
             {strip.map((seg, i) => (
               <div
                 key={i}
-                className={`flex items-center justify-center px-3 text-center font-bold text-sm border-b border-black/30
+                className={`flex items-center justify-center pl-3 pr-6 text-center font-bold text-sm border-b border-black/30
                   ${seg.isWinner && stopped ? 'ring-2 ring-yellow-300 ring-inset' : ''}`}
                 style={{
                   height: SEGMENT_HEIGHT,
@@ -123,7 +123,7 @@ export const WheelOfFortuneAnimation = forwardRef<SpinAnimationHandle, WheelAnim
                   color: '#fff',
                 }}
               >
-                <span className="line-clamp-2">{seg.label}</span>
+                <span className="line-clamp-2 [overflow-wrap:anywhere]" title={seg.label}>{seg.label}</span>
               </div>
             ))}
           </div>
@@ -132,7 +132,8 @@ export const WheelOfFortuneAnimation = forwardRef<SpinAnimationHandle, WheelAnim
           <motion.p
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="mt-4 text-decidarr-primary font-semibold text-center max-w-xs"
+            title={result.title}
+            className="mt-4 text-decidarr-primary font-semibold text-center max-w-xs line-clamp-2 [overflow-wrap:anywhere]"
           >
             {result.title}
           </motion.p>

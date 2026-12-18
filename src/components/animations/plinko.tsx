@@ -97,7 +97,7 @@ export const PlinkoAnimation = forwardRef<SpinAnimationHandle, PlinkoAnimationPr
 
     const poster = getPosterUrl(result);
     const slotLabels = Array.from({ length: SLOT_COUNT }, (_, i) =>
-      i === winnerSlot ? result.title.slice(0, 10) : `Slot ${i + 1}`
+      i === winnerSlot ? '' : `Slot ${i + 1}`
     );
 
     return (
@@ -149,7 +149,8 @@ export const PlinkoAnimation = forwardRef<SpinAnimationHandle, PlinkoAnimationPr
           <motion.p
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="mt-3 text-decidarr-primary font-semibold"
+            title={result.title}
+            className="mt-3 text-decidarr-primary font-semibold text-center max-w-xs mx-auto line-clamp-2 [overflow-wrap:anywhere]"
           >
             {result.title}
           </motion.p>
