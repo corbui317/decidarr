@@ -189,6 +189,21 @@ decidarr/
 └── tailwind.config.ts       # TailwindCSS config
 ```
 
+## Docker images and releases
+
+Every merge to `main` publishes a multi-arch (amd64 and arm64) image to the GitHub Container Registry as `ghcr.io/corbui317/decidarr:edge`.
+Every version tag publishes `:<version>`, `:<major>.<minor>`, `:<major>` and `:latest`, and creates a GitHub release with generated notes.
+To use a published image instead of building locally, replace `build: .` with `image: ghcr.io/corbui317/decidarr:latest` in `docker-compose.yml`, then run `docker compose pull && docker compose up -d`.
+
+To cut a release, bump `version` in `package.json` on `main`, then push a matching tag:
+
+```bash
+git tag v2.1.0 && git push origin v2.1.0
+```
+
+The release workflow refuses a tag that does not match `package.json`.
+Pull requests build and smoke-test the image on both architectures without publishing it, with `scripts/smoke-image.sh`.
+
 ## Development
 
 Requires Node.js 24 LTS.
