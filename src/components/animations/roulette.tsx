@@ -90,7 +90,7 @@ export const RouletteAnimation = forwardRef<SpinAnimationHandle, RouletteAnimati
 
     return (
       <div className="flex flex-col items-center">
-        <div className="relative w-72 h-72">
+        <div className="relative w-72 h-72 mb-16">
           <div className="absolute -top-2 left-1/2 -translate-x-1/2 z-10 text-2xl">▼</div>
           <motion.div
             className="w-full h-full rounded-full border-4 border-yellow-500 shadow-2xl overflow-hidden"
@@ -132,14 +132,17 @@ export const RouletteAnimation = forwardRef<SpinAnimationHandle, RouletteAnimati
             </svg>
           </motion.div>
           {stopped && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="absolute -bottom-10 left-1/2 -translate-x-1/2 whitespace-nowrap
-                         text-decidarr-primary font-bold text-sm"
-            >
-              {result.title}
-            </motion.div>
+            <div className="absolute -bottom-14 left-0 right-0 flex justify-center pointer-events-none">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
+                title={result.title}
+                className="max-w-xs line-clamp-2 text-center [overflow-wrap:anywhere]
+                           text-decidarr-primary font-bold text-sm"
+              >
+                {result.title}
+              </motion.div>
+            </div>
           )}
         </div>
       </div>

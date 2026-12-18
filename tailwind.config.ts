@@ -1,5 +1,19 @@
 import type { Config } from 'tailwindcss';
 
+/**
+ * A theme color read from its CSS variable, so the active theme decides it. Tailwind cannot
+ * apply an opacity modifier (`bg-decidarr-primary/20`) to a plain `var()`, so a modifier is
+ * mixed in with color-mix instead.
+ */
+function themeColor(name: string): string {
+  const color = ({ opacityValue }: { opacityValue?: string }) =>
+    opacityValue === undefined || opacityValue === '1'
+      ? `var(--decidarr-${name})`
+      : `color-mix(in srgb, var(--decidarr-${name}) calc(${opacityValue} * 100%), transparent)`;
+  // Tailwind 3 accepts a color function at runtime; its Config type only lists strings.
+  return color as unknown as string;
+}
+
 const config: Config = {
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
@@ -10,14 +24,14 @@ const config: Config = {
     extend: {
       colors: {
         decidarr: {
-          primary: 'var(--decidarr-primary)',
-          secondary: 'var(--decidarr-secondary)',
-          dark: 'var(--decidarr-dark)',
-          accent: 'var(--decidarr-accent)',
-          surface: 'var(--decidarr-surface)',
-          text: 'var(--decidarr-text)',
-          'text-muted': 'var(--decidarr-text-muted)',
-          border: 'var(--decidarr-border)',
+          primary: themeColor('primary'),
+          secondary: themeColor('secondary'),
+          dark: themeColor('dark'),
+          accent: themeColor('accent'),
+          surface: themeColor('surface'),
+          text: themeColor('text'),
+          'text-muted': themeColor('text-muted'),
+          border: themeColor('border'),
           success: '#22c55e',
           error: '#ef4444',
         },

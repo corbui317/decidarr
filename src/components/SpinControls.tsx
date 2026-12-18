@@ -2,12 +2,13 @@
 
 import { motion, useReducedMotion } from 'framer-motion';
 import LoadingSpinner from './LoadingSpinner';
+import { formatNumber, pluralNoun } from '@/lib/format';
 
 interface SpinControlsProps {
   onSpin: () => void;
   loading: boolean;
   disabled: boolean;
-  disabledReason?: 'no_library' | 'empty_pool' | 'loading';
+  disabledReason?: 'no_library' | 'empty_pool' | 'empty_library' | 'loading';
   poolCount?: number | null;
 }
 
@@ -63,15 +64,18 @@ export default function SpinControls({
         <p className="mt-4 text-gray-500 text-sm text-center">
           {disabledReason === 'empty_pool'
             ? 'No items match your current filters'
-            : disabledReason === 'loading'
-              ? 'Loading...'
-              : 'Select at least one library to spin'}
+            : disabledReason === 'empty_library'
+              ? 'The selected library has no titles'
+              : disabledReason === 'loading'
+                ? 'Loading...'
+                : 'Select at least one library to spin'}
         </p>
       )}
 
       {!disabled && !loading && poolCount !== null && poolCount !== undefined && poolCount > 0 && (
         <p className="mt-4 text-gray-400 text-sm text-center">
-          <span className="text-decidarr-primary font-bold">{poolCount}</span> items in pool
+          <span className="text-decidarr-primary font-bold">{formatNumber(poolCount)}</span>{' '}
+          {pluralNoun(poolCount, 'item')} in pool
         </p>
       )}
     </div>

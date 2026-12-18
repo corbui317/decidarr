@@ -15,3 +15,4 @@ export * from './auth';
 export * from './tautulli';
 export * from './overseerr';
 export * from './client';
+export * from './e2e';

@@ -47,7 +47,7 @@ export const POOL_PROBLEMS: Record<
     status: 404,
     error: 'No items found in selected libraries',
     suggestion: 'Try syncing your libraries first',
-    emptyReason: 'No items found in selected libraries. Try syncing your libraries first.',
+    emptyReason: 'The selected library has no titles. Add media in Plex, then refresh the library.',
   },
 };
 

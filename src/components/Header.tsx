@@ -45,7 +45,10 @@ export default function Header() {
 
           <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
             {user && (
-              <span className="text-sm text-gray-300 hidden sm:inline max-w-[8rem] truncate">
+              <span
+                title={(user as { username?: string }).username}
+                className="text-sm text-gray-300 hidden sm:inline max-w-[8rem] truncate"
+              >
                 {(user as { username?: string }).username}
               </span>
             )}
