@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { spinHistoryApi, SpinHistoryEntry } from '@/lib/api';
 import { plexImageUrl } from '@/lib/plex-image';
+import { formatRelativeTime } from '@/lib/format';
 import { Filters } from '@decidarr/api-contracts';
 
 interface RecentSpinsProps {
@@ -11,16 +12,26 @@ interface RecentSpinsProps {
   onRevisit?: (entry: SpinHistoryEntry) => void;
 }
 
-function formatRelativeTime(dateStr: string): string {
-  const date = new Date(dateStr);
-  const diffMs = Date.now() - date.getTime();
-  const minutes = Math.floor(diffMs / 60000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+function SpinThumb({ entry }: { entry: SpinHistoryEntry }) {
+  const imageUrl = entry.posterUrl || plexImageUrl(entry.thumbPath) || null;
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="w-10 h-14 flex-shrink-0 rounded overflow-hidden bg-decidarr-dark flex items-center justify-center">
+      {imageUrl && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element -- Plex images come from the cookie-authenticated /api/plex/image proxy, which the next/image optimizer cannot fetch
+        <img
+          src={imageUrl}
+          alt=""
+          className="w-full h-full object-cover"
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="text-lg">{entry.mediaType === 'show' ? '📺' : '🎬'}</span>
+      )}
+    </div>
+  );
 }
 
 export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: RecentSpinsProps) {
@@ -89,34 +100,17 @@ export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: Re
         {items.map((entry) => (
           <li
             key={entry._id}
-            className="flex items-center gap-3 p-2 rounded-lg bg-decidarr-dark/50 hover:bg-decidarr-dark transition-colors"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 p-2 rounded-lg bg-decidarr-dark/50 hover:bg-decidarr-dark transition-colors"
           >
-            <div className="w-10 h-14 flex-shrink-0 rounded overflow-hidden bg-decidarr-dark flex items-center justify-center">
-              {(() => {
-                const imageUrl =
-                  entry.posterUrl || plexImageUrl(entry.thumbPath) || null;
-                return imageUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- Plex images come from the cookie-authenticated /api/plex/image proxy, which the next/image optimizer cannot fetch
-                  <img
-                    src={imageUrl}
-                    alt=""
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                ) : (
-                  <span className="text-lg">{entry.mediaType === 'show' ? '📺' : '🎬'}</span>
-                );
-              })()}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-white text-sm font-medium truncate">{entry.title}</p>
+            <SpinThumb entry={entry} />
+            <div className="flex-1 min-w-[8rem]">
+              <p dir="auto" title={entry.title} className="text-white text-sm font-medium truncate">{entry.title}</p>
               <p className="text-gray-500 text-xs">
                 {entry.year ? `${entry.year} · ` : ''}
                 {formatRelativeTime(entry.spunAt)}
               </p>
             </div>
-            <div className="flex items-center gap-1 flex-shrink-0">
+            <div className="flex w-full items-center justify-end gap-1 sm:w-auto sm:flex-shrink-0">
               {Boolean(entry.filtersSnapshot) && onReapply && (
                 <button
                   type="button"

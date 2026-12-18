@@ -178,8 +178,8 @@ export default function LibrarySelector({
                   className="flex flex-1 items-center gap-3 min-w-0 text-left"
                   aria-pressed={isSelected}
                 >
-                  <span className="text-2xl">{section.type === 'movie' ? '🎬' : '📺'}</span>
-                  <span className="font-medium text-white">{section.title}</span>
+                  <span className="text-2xl flex-shrink-0">{section.type === 'movie' ? '🎬' : '📺'}</span>
+                  <span className="min-w-0 font-medium text-white [overflow-wrap:anywhere]">{section.title}</span>
                 </button>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {isSelected && (
