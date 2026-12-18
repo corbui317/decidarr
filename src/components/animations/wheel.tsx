@@ -8,6 +8,16 @@ import type { SpinAnimationHandle } from './SpinAnimationHandle';
 
 const SEGMENT_COUNT = 8;
 const SEGMENT_HEIGHT = 56;
+/** The visible window is `h-60`; the pointer sits at its vertical center. */
+const WINDOW_HEIGHT = 240;
+/** Full passes of the segment list the strip travels before it lands. */
+const SPIN_LAPS = 4;
+/**
+ * The strip starts SPIN_LAPS lists below its resting position, so it needs SPIN_LAPS lists
+ * of travel plus enough to fill the window at either end: one extra copy covers that as long
+ * as WINDOW_HEIGHT + |targetOffset| fits in one list (240 + 76 <= 448).
+ */
+const STRIP_COPIES = SPIN_LAPS + 1;
 
 interface WheelAnimationProps {
   result: PlexItem;
@@ -31,13 +41,18 @@ export const WheelOfFortuneAnimation = forwardRef<SpinAnimationHandle, WheelAnim
       () => buildSegments(result),
       [result]
     );
-    const [offset, setOffset] = useState(0);
+    const winnerIndex = segments.findIndex((s) => s.isWinner);
+    const targetOffset = -(winnerIndex * SEGMENT_HEIGHT + SEGMENT_HEIGHT / 2 - WINDOW_HEIGHT / 2);
+    const startOffset = targetOffset - SEGMENT_HEIGHT * SEGMENT_COUNT * SPIN_LAPS;
+    const strip = useMemo(
+      () => Array.from({ length: STRIP_COPIES }, () => segments).flat(),
+      [segments]
+    );
+
+    const [offset, setOffset] = useState(startOffset);
     const [stopped, setStopped] = useState(false);
     const completedRef = useRef(false);
     const rafRef = useRef<number | null>(null);
-
-    const winnerIndex = segments.findIndex((s) => s.isWinner);
-    const targetOffset = -(winnerIndex * SEGMENT_HEIGHT + SEGMENT_HEIGHT / 2 - 120);
 
     const finish = useCallback(() => {
       if (completedRef.current) return;
@@ -64,7 +79,6 @@ export const WheelOfFortuneAnimation = forwardRef<SpinAnimationHandle, WheelAnim
       }
 
       const durationMs = getAnimationDurationMs('wheel', speed);
-      const startOffset = targetOffset - SEGMENT_HEIGHT * SEGMENT_COUNT * 4;
       setOffset(startOffset);
       const start = performance.now();
 
@@ -84,7 +98,7 @@ export const WheelOfFortuneAnimation = forwardRef<SpinAnimationHandle, WheelAnim
       return () => {
         if (rafRef.current) cancelAnimationFrame(rafRef.current);
       };
-    }, [reducedMotion, targetOffset, speed, finish]);
+    }, [reducedMotion, targetOffset, startOffset, speed, finish]);
 
     const colors = ['#e11d48', '#2563eb', '#16a34a', '#ca8a04', '#9333ea', '#0891b2', '#ea580c', '#4f46e5'];
 
@@ -96,9 +110,9 @@ export const WheelOfFortuneAnimation = forwardRef<SpinAnimationHandle, WheelAnim
           </div>
           <div
             className="absolute left-0 right-0 transition-none"
-            style={{ transform: `translateY(${offset + 120}px)` }}
+            style={{ transform: `translateY(${offset}px)` }}
           >
-            {[...segments, ...segments, ...segments].map((seg, i) => (
+            {strip.map((seg, i) => (
               <div
                 key={i}
                 className={`flex items-center justify-center px-3 text-center font-bold text-sm border-b border-black/30
