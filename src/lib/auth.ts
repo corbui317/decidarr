@@ -33,7 +33,7 @@ export interface SessionPayload {
   exp: number; // Unix timestamp when session expires
 }
 
-const SESSION_COOKIE = 'decidarr_session';
+export const SESSION_COOKIE = 'decidarr_session';
 
 /** A web session cannot be refreshed past this long after the sign-in that started it. */
 export const WEB_SESSION_ABSOLUTE_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;

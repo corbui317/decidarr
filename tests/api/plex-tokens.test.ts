@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { NextRequest } from 'next/server';
 import { clearDatabase } from '../helpers/mongo';
 import { clearTestCookies, getTestCookie } from '../helpers/cookies';
-import { seedConfiguredSettings, seedTestUser } from '../helpers/auth';
+import { seedConfiguredSettings, seedTestUser, signInOnWeb } from '../helpers/auth';
 import {
   fakeIntegrations,
   fakePlexTv,
@@ -14,7 +14,6 @@ import {
 } from '../helpers/fake-integrations';
 import { decryptSecret } from '@/lib/secrets';
 import { getOrCreateSettings } from '@/lib/models/Settings';
-import { completePlexLogin } from '@/lib/auth-login';
 
 import { GET as plexImageGet } from '@/app/api/plex/image/route';
 
@@ -54,7 +53,7 @@ async function decryptableUserFields(plexUserId: string): Promise<Record<string,
   return fields;
 }
 
-/** Requests a poster with the session cookie that sign-in just set. */
+/** Requests a poster with the session cookie the web sign-in just issued. */
 async function requestImageWithSessionCookie(): Promise<Response> {
   expect(getTestCookie('decidarr_session')).toBeTruthy();
   return plexImageGet(new NextRequest('http://localhost/api/plex/image?path=%2Flibrary%2Fmetadata%2F1%2Fthumb%2F2'));
@@ -79,9 +78,9 @@ describe('Plex tokens', () => {
     await seedInstallWithAdmin();
     fakeSignIn(FRIEND, false, FRIEND_SERVER_TOKEN);
 
-    const result = await completePlexLogin(FRIEND_ACCOUNT_TOKEN);
+    const result = await signInOnWeb(FRIEND_ACCOUNT_TOKEN);
 
-    expect(result.success).toBe(true);
+    expect(result.ok).toBe(true);
     const stored = Object.values(await decryptableUserFields(FRIEND.id));
     expect(stored).not.toContain(FRIEND_ACCOUNT_TOKEN);
     expect(stored).toContain(FRIEND_SERVER_TOKEN);
@@ -90,7 +89,7 @@ describe('Plex tokens', () => {
   it("sends a Friend's server token, never their account token, on Plex server requests", async () => {
     await seedInstallWithAdmin();
     const { sent } = fakeSignIn(FRIEND, false, FRIEND_SERVER_TOKEN);
-    await completePlexLogin(FRIEND_ACCOUNT_TOKEN);
+    await signInOnWeb(FRIEND_ACCOUNT_TOKEN);
     sent.length = 0;
 
     const res = await requestImageWithSessionCookie();
@@ -105,7 +104,7 @@ describe('Plex tokens', () => {
     await seedInstallWithAdmin();
     const { sent } = fakeSignIn(ADMIN, true, ADMIN_SERVER_TOKEN);
 
-    await completePlexLogin(ADMIN_ACCOUNT_TOKEN);
+    await signInOnWeb(ADMIN_ACCOUNT_TOKEN);
     sent.length = 0;
     const res = await requestImageWithSessionCookie();
 
@@ -119,7 +118,7 @@ describe('Plex tokens', () => {
     await seedInstallWithAdmin();
     const { sent } = fakeSignIn(FRIEND, false, FRIEND_SERVER_TOKEN);
 
-    await completePlexLogin(FRIEND_ACCOUNT_TOKEN);
+    await signInOnWeb(FRIEND_ACCOUNT_TOKEN);
 
     const stored = await mongoose.connection.collection('settings').findOne({ _id: 'app-settings' as never });
     const clientId = stored?.plexClientId;
@@ -135,7 +134,7 @@ describe('Plex tokens', () => {
   it('gives a Friend whose server token stopped working a clean sign-in-again error', async () => {
     await seedInstallWithAdmin();
     fakeSignIn(FRIEND, false, FRIEND_SERVER_TOKEN);
-    await completePlexLogin(FRIEND_ACCOUNT_TOKEN);
+    await signInOnWeb(FRIEND_ACCOUNT_TOKEN);
     fakeIntegrations(() => new Response('Unauthorized', { status: 401 }));
 
     const res = await requestImageWithSessionCookie();
