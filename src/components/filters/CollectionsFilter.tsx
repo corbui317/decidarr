@@ -1,5 +1,8 @@
 import { PlexCollection } from '@/lib/api';
 
+import { formatCount } from '@/lib/format';
+import ScrollFade from './ScrollFade';
+
 interface CollectionsFilterProps {
   collections: PlexCollection[];
   selectedCollections: string[];
@@ -21,7 +24,7 @@ export default function CollectionsFilter({
           <span className="ml-2 text-decidarr-primary">({selectedCollections.length})</span>
         )}
       </label>
-      <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
+      <ScrollFade>
         {collections.map((collection) => (
           <button
             key={collection.ratingKey}
@@ -33,12 +36,12 @@ export default function CollectionsFilter({
                 ? 'bg-decidarr-primary text-decidarr-dark'
                 : 'bg-decidarr-dark text-gray-300 hover:text-white'
             }`}
-            title={`${collection.childCount} items`}
+            title={formatCount(collection.childCount, 'item')}
           >
             {collection.title}
           </button>
         ))}
-      </div>
+      </ScrollFade>
     </div>
   );
 }

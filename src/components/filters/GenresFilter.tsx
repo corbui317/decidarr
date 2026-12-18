@@ -1,3 +1,5 @@
+import ScrollFade from './ScrollFade';
+
 interface GenresFilterProps {
   genres: string[];
   selectedGenres: string[];
@@ -19,7 +21,7 @@ export default function GenresFilter({
           <span className="ml-2 text-decidarr-primary">({selectedGenres.length})</span>
         )}
       </label>
-      <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto">
+      <ScrollFade>
         {genres.map((genre) => (
           <button
             key={genre}
@@ -35,7 +37,7 @@ export default function GenresFilter({
             {genre}
           </button>
         ))}
-      </div>
+      </ScrollFade>
     </div>
   );
 }

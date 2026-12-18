@@ -1,3 +1,5 @@
+import { displayContentRating } from '@/lib/format';
+
 interface ContentRatingFilterProps {
   contentRatings: string[];
   selectedContentRatings: string[];
@@ -39,7 +41,7 @@ export default function ContentRatingFilter({
                 : 'bg-decidarr-dark text-gray-300 hover:text-white'
             }`}
           >
-            {rating}
+            {displayContentRating(rating)}
           </button>
         ))}
       </div>
