@@ -60,23 +60,31 @@ export default function SpinControls({
         </motion.button>
       )}
 
-      {disabled && !loading && (
-        <p className="mt-4 text-gray-500 text-sm text-center">
-          {disabledReason === 'empty_pool'
-            ? 'No items match your current filters'
-            : disabledReason === 'empty_library'
-              ? 'The selected library has no titles'
-              : disabledReason === 'loading'
-                ? 'Loading...'
-                : 'Select at least one library to spin'}
-        </p>
-      )}
-
-      {!disabled && !loading && poolCount !== null && poolCount !== undefined && poolCount > 0 && (
-        <p className="mt-4 text-gray-400 text-sm text-center">
-          <span className="text-decidarr-primary font-bold">{formatNumber(poolCount)}</span>{' '}
-          {pluralNoun(poolCount, 'item')} in pool
-        </p>
+      {/* One reserved hint slot (two lines): the label under SPIN changes as the pool count
+          arrives, and the button must not move when it does. */}
+      {!loading && (
+        <div className="mt-4 min-h-10 text-sm text-center">
+          {disabled ? (
+            <p className="text-gray-500">
+              {disabledReason === 'empty_pool'
+                ? 'No items match your current filters'
+                : disabledReason === 'empty_library'
+                  ? 'The selected library has no titles'
+                  : disabledReason === 'loading'
+                    ? 'Loading...'
+                    : 'Select at least one library to spin'}
+            </p>
+          ) : (
+            poolCount !== null &&
+            poolCount !== undefined &&
+            poolCount > 0 && (
+              <p className="text-gray-400">
+                <span className="text-decidarr-primary font-bold">{formatNumber(poolCount)}</span>{' '}
+                {pluralNoun(poolCount, 'item')} in pool
+              </p>
+            )
+          )}
+        </div>
       )}
     </div>
   );
