@@ -29,7 +29,8 @@ export default function LibrarySelector({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isAuthErrorState, setIsAuthErrorState] = useState(false);
-  const [syncing, setSyncing] = useState<Record<string, boolean>>({});
+  // Syncs in flight per library: the row can be toggled again while one runs, so more than one can overlap.
+  const [syncCounts, setSyncCounts] = useState<Record<string, number>>({});
 
   const loadSections = useCallback(async () => {
     setLoading(true);
@@ -73,11 +74,11 @@ export default function LibrarySelector({
   };
 
   const syncLibrary = async (sectionId: string, forceRefresh = false) => {
-    setSyncing((prev) => ({ ...prev, [sectionId]: true }));
+    setSyncCounts((prev) => ({ ...prev, [sectionId]: (prev[sectionId] ?? 0) + 1 }));
     try {
       await libraryApi.getItems(sectionId, forceRefresh);
     } finally {
-      setSyncing((prev) => ({ ...prev, [sectionId]: false }));
+      setSyncCounts((prev) => ({ ...prev, [sectionId]: Math.max((prev[sectionId] ?? 1) - 1, 0) }));
     }
   };
 
@@ -165,7 +166,7 @@ export default function LibrarySelector({
         ) : (
           filteredSections.map((section) => {
             const isSelected = selectedLibraries.includes(section.id);
-            const isSyncing = syncing[section.id];
+            const isSyncing = (syncCounts[section.id] ?? 0) > 0;
 
             return (
               <div
@@ -181,7 +182,6 @@ export default function LibrarySelector({
                 <button
                   type="button"
                   onClick={() => handleToggle(section.id)}
-                  disabled={isSyncing}
                   className="flex flex-1 items-center gap-3 min-w-0 text-left"
                   aria-pressed={isSelected}
                 >
