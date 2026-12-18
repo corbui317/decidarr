@@ -67,4 +67,25 @@ describe('useSpinFlow', () => {
     expect(result.current.error).toBe('No items found matching your criteria');
     expect(onHistoryRecorded).not.toHaveBeenCalled();
   });
+
+  it('starts one request when spin is triggered again while one is in flight', async () => {
+    const { useSpinFlow } = await import('@/hooks/useSpinFlow');
+    const { result } = renderHook(() =>
+      useSpinFlow({
+        selectedLibraries: ['lib-1'],
+        mediaType: 'movie',
+        filters: DEFAULT_FILTERS,
+        tvSelectionMode: 'show',
+        animationStyle: 'slots',
+      })
+    );
+
+    await act(async () => {
+      void result.current.handleSpin();
+      void result.current.handleSpin();
+      result.current.handleSpinAgain();
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
 });

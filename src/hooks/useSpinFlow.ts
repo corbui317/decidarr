@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { selectionApi, AnimationStyle, isAuthError } from '@/lib/api';
 import { resolveAnimationStyle, ResolvedAnimationStyle } from '@/components/animations';
 import {
@@ -38,8 +38,13 @@ export function useSpinFlow({
   const [signInRequired, setSignInRequired] = useState(false);
   const [stats, setStats] = useState<{ totalMatches: number } | null>(null);
 
+  // One selection request at a time: a repeated click or a held Enter key on a button that is
+  // still leaving the page must not start a second spin (and a second history entry).
+  const requestInFlightRef = useRef(false);
+
   const handleSpin = useCallback(async () => {
-    if (selectedLibraries.length === 0) return;
+    if (selectedLibraries.length === 0 || requestInFlightRef.current) return;
+    requestInFlightRef.current = true;
 
     setPhase('loading');
     setError(null);
@@ -85,6 +90,8 @@ export function useSpinFlow({
         setError('Something went wrong. Please try again.');
       }
       setPhase('idle');
+    } finally {
+      requestInFlightRef.current = false;
     }
   }, [selectedLibraries, mediaType, filters, tvSelectionMode, animationStyle, onHistoryRecorded]);
 
@@ -97,6 +104,7 @@ export function useSpinFlow({
   }, [pendingResult]);
 
   const handleSpinAgain = useCallback(() => {
+    if (requestInFlightRef.current) return;
     setResult(null);
     setPhase('idle');
     void handleSpin();
