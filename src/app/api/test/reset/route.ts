@@ -5,6 +5,7 @@ import { clearRateLimitStore } from '@/lib/security/rate-limit';
 import { okResponseSchema } from '@decidarr/api-contracts';
 import { route } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
+import { E2E_DATASET_CONTROL_PATH } from '@/lib/e2e-datasets';
 
 export const POST = route({ access: 'public', response: okResponseSchema }, async ({ request, reply }) => {
   if (process.env.NODE_ENV === 'production' || process.env.E2E_MOCK_PLEX !== 'true') {
@@ -31,6 +32,15 @@ export const POST = route({ access: 'public', response: okResponseSchema }, asyn
     forgetConnectionForTests();
     resetMigrationStateForTests();
     clearRateLimitStore();
+
+    // A fresh install starts on the fake Plex's default dataset, whatever the dev data toggle chose.
+    if (process.env.PLEX_TV_URL) {
+      await fetch(new URL(E2E_DATASET_CONTROL_PATH, process.env.PLEX_TV_URL), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ dataset: 'demo' }),
+      }).catch(() => undefined);
+    }
 
     return reply({ ok: true as const });
   } catch (error) {
