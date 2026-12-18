@@ -257,8 +257,9 @@ export default function Dashboard() {
                   >
                     <div className="text-center">
                       <motion.div
-                        initial={{ scale: 0 }}
-                        animate={{ scale: 1 }}
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ type: 'spring', duration: 0.5, bounce: 0.3 }}
                         className="text-4xl mb-2"
                       >
                         🎉

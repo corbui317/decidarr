@@ -7,6 +7,7 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import ErrorLogger from '@/components/ErrorLogger';
 import PwaRegistration from '@/components/PwaRegistration';
+import MotionProvider from '@/components/MotionProvider';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -43,17 +44,19 @@ export default function RootLayout({
   return (
     <html lang="en" data-theme="dark">
       <body className={`${inter.className} bg-decidarr-dark safe-area-padding`}>
-        <ErrorBoundary>
-          <AppProvider>
-            <AuthProvider>
-              <ThemeProvider>
-                <ErrorLogger />
-                <PwaRegistration />
-                {children}
-              </ThemeProvider>
-            </AuthProvider>
-          </AppProvider>
-        </ErrorBoundary>
+        <MotionProvider>
+          <ErrorBoundary>
+            <AppProvider>
+              <AuthProvider>
+                <ThemeProvider>
+                  <ErrorLogger />
+                  <PwaRegistration />
+                  {children}
+                </ThemeProvider>
+              </AuthProvider>
+            </AppProvider>
+          </ErrorBoundary>
+        </MotionProvider>
       </body>
     </html>
   );
