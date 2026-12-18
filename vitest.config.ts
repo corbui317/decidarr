@@ -20,7 +20,7 @@ export default defineConfig({
       include: ['src/**/*.{ts,tsx}'],
       thresholds: {
         'src/lib/auth.ts': { lines: 70 },
-        'src/lib/auth-login.ts': { lines: 70 },
+        'src/lib/sign-in.ts': { lines: 70 },
         'src/lib/security/**': { lines: 70 },
         'src/lib/integrations/**': { lines: 70 },
         'src/app/api/auth/**': { lines: 70 },
