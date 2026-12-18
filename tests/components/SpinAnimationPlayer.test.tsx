@@ -5,6 +5,9 @@ import type { SpinAnimationHandle } from '@/components/animations/SpinAnimationH
 
 vi.mock('framer-motion', () => ({
   motion: {
+    p: ({ children, className }: React.PropsWithChildren<{ className?: string }>) => (
+      <p className={className}>{children}</p>
+    ),
     button: ({ children, onClick }: React.PropsWithChildren<{ onClick?: () => void }>) => (
       <button type="button" onClick={onClick}>
         {children}
@@ -65,6 +68,34 @@ describe('SpinAnimationPlayer landing hold', () => {
 
     fireEvent.click(screen.getByText('Skip (Esc)'));
     expect(onComplete).toHaveBeenCalledTimes(1);
+  });
+
+  it('with reduced motion, shows the landed wheel at once and still holds it', () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+    try {
+      const onComplete = vi.fn();
+      const { container } = render(
+        <SpinAnimationPlayer variant="wheel" result={result} speed="normal" onComplete={onComplete} />
+      );
+      const strip = container.querySelector<HTMLElement>('[style*="translateY"]');
+      expect(strip?.style.transform).toBe('translateY(-76px)');
+      expect(onComplete).not.toHaveBeenCalled();
+
+      act(() => vi.advanceTimersByTime(LANDING_HOLD_MS));
+      expect(onComplete).toHaveBeenCalledTimes(1);
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 
   it('never completes after unmount', () => {

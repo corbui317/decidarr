@@ -19,9 +19,10 @@ interface PlinkoAnimationProps {
 export const PlinkoAnimation = forwardRef<SpinAnimationHandle, PlinkoAnimationProps>(
   function PlinkoAnimation({ result, speed, reducedMotion, onComplete }, ref) {
     const winnerSlot = Math.floor(SLOT_COUNT / 2);
-    const [ballX, setBallX] = useState(50);
-    const [ballY, setBallY] = useState(4);
-    const [landed, setLanded] = useState(false);
+    const landedX = 14 + winnerSlot * (72 / (SLOT_COUNT - 1));
+    const [ballX, setBallX] = useState(reducedMotion ? landedX : 50);
+    const [ballY, setBallY] = useState(reducedMotion ? 92 : 4);
+    const [landed, setLanded] = useState(reducedMotion);
     const completedRef = useRef(false);
     const rafRef = useRef<number | null>(null);
 

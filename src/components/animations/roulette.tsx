@@ -36,19 +36,18 @@ export const RouletteAnimation = forwardRef<SpinAnimationHandle, RouletteAnimati
       () => buildPockets(result),
       [result]
     );
-    const [rotation, setRotation] = useState(0);
-    const [stopped, setStopped] = useState(false);
+    const segmentAngle = 360 / POCKET_COUNT;
+    const targetRotation = 360 * 5 + (360 - winnerIndex * segmentAngle - segmentAngle / 2);
+    const [rotation, setRotation] = useState(reducedMotion ? targetRotation : 0);
+    const [stopped, setStopped] = useState(reducedMotion);
     const completedRef = useRef(false);
     const rafRef = useRef<number | null>(null);
 
-    const segmentAngle = 360 / POCKET_COUNT;
     const finish = useCallback(() => {
       if (completedRef.current) return;
       completedRef.current = true;
       onComplete();
     }, [onComplete]);
-
-    const targetRotation = 360 * 5 + (360 - winnerIndex * segmentAngle - segmentAngle / 2);
 
     const skip = useCallback(() => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);

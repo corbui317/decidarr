@@ -49,8 +49,8 @@ export const WheelOfFortuneAnimation = forwardRef<SpinAnimationHandle, WheelAnim
       [segments]
     );
 
-    const [offset, setOffset] = useState(startOffset);
-    const [stopped, setStopped] = useState(false);
+    const [offset, setOffset] = useState(reducedMotion ? targetOffset : startOffset);
+    const [stopped, setStopped] = useState(reducedMotion);
     const completedRef = useRef(false);
     const rafRef = useRef<number | null>(null);
 
