@@ -6,6 +6,7 @@ import { watchedApi } from '@/lib/api';
 import type { WatchedMediaType } from '@/lib/validation/watched';
 import { resolveItemImageUrls } from '@/lib/plex-image';
 import { useAuth } from '@/context/AuthContext';
+import { displayContentRating, formatCount, formatNumber, formatRuntime } from '@/lib/format';
 
 interface Item {
   plexId: string;
@@ -51,6 +52,8 @@ interface PlayDevice {
   icon: string;
   description: string;
 }
+
+const MAX_CAST = 5;
 
 const PLAY_DEVICES: PlayDevice[] = [
   { id: 'web', name: 'Plex Web', icon: '🌐', description: 'Open in browser' },
@@ -223,14 +226,14 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
             <h2 className="text-xl sm:text-2xl font-bold text-white break-words">{item.title}</h2>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-gray-400 text-sm">
               {item.year && <span>{item.year}</span>}
-              {runtime && <span>{runtime} min</span>}
+              {runtime && <span>{formatRuntime(runtime)}</span>}
               {item.contentRating && (
                 <span className="px-2 py-0.5 border border-gray-600 rounded text-xs">
-                  {item.contentRating}
+                  {displayContentRating(item.contentRating)}
                 </span>
               )}
               {item.type === 'show' && item.seasonCount && (
-                <span>{item.seasonCount} seasons</span>
+                <span>{formatCount(item.seasonCount, 'season')}</span>
               )}
             </div>
           </div>
@@ -244,7 +247,7 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
                   <button
                     onClick={handlePlayButtonClick}
                     className="touch-target w-12 rounded-l-full flex items-center justify-center
-                              bg-decidarr-primary text-white hover:bg-decidarr-primary/80
+                              bg-decidarr-primary text-white hover:bg-decidarr-accent
                               transition-all shadow-lg"
                     title={`Play on ${PLAY_DEVICES.find(d => d.id === selectedDevice)?.name}`}
                     aria-label="Play"
@@ -256,8 +259,8 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
                   <button
                     onClick={() => setShowDevicePicker(!showDevicePicker)}
                     className="touch-target w-11 rounded-r-full flex items-center justify-center
-                              bg-decidarr-primary/80 text-white hover:bg-decidarr-primary/60
-                              transition-all shadow-lg border-l border-white/20"
+                              bg-decidarr-primary text-white hover:bg-decidarr-accent
+                              transition-all shadow-lg border-l border-black/20"
                     title="Choose device"
                     aria-label="Choose playback device"
                   >
@@ -366,7 +369,7 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
         {/* Summary */}
         <div className="relative">
           <p
-            className={`text-gray-300 text-sm leading-relaxed ${!expanded && 'line-clamp-3'}`}
+            className={`text-gray-300 text-sm leading-relaxed whitespace-pre-line ${!expanded && 'line-clamp-3'}`}
           >
             {item.summary || tmdb?.overview || 'No description available.'}
           </p>
@@ -390,7 +393,8 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
             )}
             {item.actors && item.actors.length > 0 && (
               <p className="text-sm text-gray-400 mt-1">
-                <span className="text-gray-500">Starring:</span> {item.actors.slice(0, 5).join(', ')}
+                <span className="text-gray-500">Starring:</span> {item.actors.slice(0, MAX_CAST).join(', ')}
+                {item.actors.length > MAX_CAST && ` and ${formatNumber(item.actors.length - MAX_CAST)} more`}
               </p>
             )}
           </div>
