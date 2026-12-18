@@ -3,8 +3,9 @@
  * guard for the dev-only switch between them. The switch exists only on a non-production
  * server started for E2E (E2E_MOCK_PLEX and E2E_TEST_RESET_SECRET set), never in a build.
  */
-export const E2E_DATASETS = ['demo', 'worst', 'empty', 'one', 'huge'] as const;
-export type E2eDataset = (typeof E2E_DATASETS)[number];
+import { E2E_DATASETS, type E2eDataset } from '@decidarr/api-contracts';
+
+export { E2E_DATASETS, type E2eDataset };
 
 export const E2E_DATASET_LABELS: Record<E2eDataset, string> = {
   demo: 'Demo',

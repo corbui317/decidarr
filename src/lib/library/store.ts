@@ -18,7 +18,7 @@ import { PlexService } from '@/lib/services/plex';
 import { TMDbService } from '@/lib/services/tmdb';
 import { enrichWithOverseerr } from '@/lib/services/overseerr-sync';
 import { createLogger } from '@/lib/logger';
-import { chunkedStorage } from './chunked-storage';
+import { chunkedStorage, dropAllChunkedLibraries } from './chunked-storage';
 import type { LibraryStorage, StoredLibrary, VisibleSet } from './storage';
 
 const logger = createLogger('LibraryStore');
@@ -384,4 +384,12 @@ async function enrichWithTmdb(items: ILibraryItem[], mediaType: MediaType, setti
     // Only TMDb is called here; a Plex sign-in failure cannot surface from this block.
     logger.error('Batch enrichment error', { error: (err as Error).message });
   }
+}
+
+/**
+ * Drops every stored library listing and visibility record, so the next read syncs from Plex
+ * again. Only the dev-only E2E dataset switch uses it, after the fake Plex changes its library.
+ */
+export async function dropAllStoredLibraries(): Promise<void> {
+  await dropAllChunkedLibraries();
 }

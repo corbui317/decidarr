@@ -211,3 +211,8 @@ export async function adoptLegacyLibraries(server: string, legacyUserId: Types.O
   }
   await LibraryCache.collection.deleteMany({ userId: legacyUserId });
 }
+
+/** Deletes every stored library listing, chunk and visibility record (dev-only E2E dataset switch). */
+export async function dropAllChunkedLibraries(): Promise<void> {
+  await Promise.all([LibraryCache.deleteMany({}), LibraryChunk.deleteMany({}), LibraryVisibility.deleteMany({})]);
+}

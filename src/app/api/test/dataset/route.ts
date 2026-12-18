@@ -1,20 +1,14 @@
-import { z } from 'zod';
-import { okResponseSchema } from '@decidarr/api-contracts';
+import { e2eDatasetBodySchema, okResponseSchema } from '@decidarr/api-contracts';
 import { route } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
 import { invalidateAccessibleLibraryCache } from '@/lib/auth';
-import { itemsFor } from '@/lib/library/store';
-import { LibraryCache } from '@/lib/models/LibraryCache';
-import { LibraryChunk } from '@/lib/models/LibraryChunk';
-import { LibraryVisibility } from '@/lib/models/LibraryVisibility';
+import { dropAllStoredLibraries, itemsFor } from '@/lib/library/store';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { User } from '@/lib/models/User';
 import { PlexService } from '@/lib/services/plex';
 import { fetchPlexUser } from '@/lib/services/plex-oauth';
 import { clearSpinHistory, recordSpin } from '@/lib/user-data';
-import { E2E_DATASETS, E2E_DATASET_CONTROL_PATH, isE2eDatasetSwitchEnabled } from '@/lib/e2e-datasets';
-
-const bodySchema = z.object({ dataset: z.enum(E2E_DATASETS) });
+import { E2E_DATASET_CONTROL_PATH, isE2eDatasetSwitchEnabled } from '@/lib/e2e-datasets';
 
 /** How long ago each seeded recent spin happened, newest first: every relative-time format the list shows. */
 const SPUN_AGO_MS = [0, 3, 59, 5 * 60, 23 * 60, 2 * 24 * 60, 12 * 24 * 60, 45 * 24 * 60, 400 * 24 * 60, 3 * 365 * 24 * 60].map(
@@ -35,7 +29,7 @@ const SEEDED_SPINS = { demo: 2, worst: 10, empty: 0, one: 1, huge: 10 } as const
  * with spins of the new library's first titles.
  */
 export const POST = route(
-  { access: 'user', body: bodySchema, response: okResponseSchema },
+  { access: 'user', body: e2eDatasetBodySchema, response: okResponseSchema },
   async ({ session, body, reply }) => {
     if (!isE2eDatasetSwitchEnabled() || !process.env.PLEX_TV_URL) {
       return errorReply(404, { error: 'Not found' });
@@ -61,7 +55,7 @@ export const POST = route(
     }
 
     invalidateAccessibleLibraryCache();
-    await Promise.all([LibraryCache.deleteMany({}), LibraryChunk.deleteMany({}), LibraryVisibility.deleteMany({})]);
+    await dropAllStoredLibraries();
 
     const actor = { userId: session.userId, isAdmin: session.isAdmin };
     await clearSpinHistory(actor);
