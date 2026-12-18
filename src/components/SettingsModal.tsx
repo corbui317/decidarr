@@ -80,7 +80,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
       <div
         ref={modalRef}
-        className="bg-decidarr-surface border border-decidarr-border rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl"
+        className="bg-decidarr-surface border border-decidarr-border rounded-2xl max-w-2xl w-full h-[min(40rem,90vh)] flex flex-col shadow-2xl"
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"

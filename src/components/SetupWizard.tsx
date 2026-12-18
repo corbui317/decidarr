@@ -128,7 +128,8 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
 
   return (
     <div className="min-h-screen bg-decidarr-dark flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-decidarr-secondary rounded-xl shadow-2xl p-8">
+      {/* Fixed minimum height (the tallest step) so the centered card does not hop between steps. */}
+      <div className="max-w-md w-full min-h-[33rem] flex flex-col justify-center bg-decidarr-secondary rounded-xl shadow-2xl p-8">
         <StepIndicator currentStep={step} />
 
         {step === 'welcome' && (
