@@ -29,6 +29,7 @@ import {
 } from '@decidarr/api-contracts';
 import { usePoolCount } from '@/hooks/usePoolCount';
 import { useSpinFlow } from '@/hooks/useSpinFlow';
+import { formatNumber, pluralNoun } from '@/lib/format';
 
 export default function Dashboard() {
   const { isAuthenticated, loading: authLoading, logout } = useAuth();
@@ -232,8 +233,8 @@ export default function Dashboard() {
                 <div className="bg-decidarr-secondary rounded-xl p-4">
                   <h3 className="text-sm font-medium text-gray-400 mb-2">Pool Stats</h3>
                   <p className="text-white">
-                    <span className="text-decidarr-primary font-bold">{stats.totalMatches}</span>{' '}
-                    matching items
+                    <span className="text-decidarr-primary font-bold">{formatNumber(stats.totalMatches)}</span>{' '}
+                    matching {pluralNoun(stats.totalMatches, 'item')}
                   </p>
                 </div>
               )}
@@ -330,7 +331,9 @@ export default function Dashboard() {
                           : loadingPoolCount
                             ? 'loading'
                             : poolCount === 0
-                              ? 'empty_pool'
+                              ? totalItems === 0
+                                ? 'empty_library'
+                                : 'empty_pool'
                               : undefined
                       }
                       poolCount={poolCount}
@@ -364,7 +367,7 @@ export default function Dashboard() {
                       )}
                     </AnimatePresence>
 
-                    {selectedLibraries.length > 0 && phase === 'idle' && !error && (
+                    {selectedLibraries.length > 0 && phase === 'idle' && !error && poolCount !== 0 && (
                       <p className="mt-6 text-gray-400 text-center max-w-md">
                         {selectedLibraries.length}{' '}
                         {selectedLibraries.length === 1 ? 'library' : 'libraries'} selected. Hit{' '}

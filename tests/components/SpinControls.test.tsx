@@ -67,4 +67,14 @@ describe('SpinControls', () => {
     expect(screen.getByText('42')).toBeInTheDocument();
     expect(screen.getByText(/items in pool/i)).toBeInTheDocument();
   });
+
+  it('pluralizes and separates thousands in the pool count', () => {
+    const { rerender } = render(
+      <SpinControls onSpin={vi.fn()} loading={false} disabled={false} poolCount={1} />
+    );
+    expect(screen.getByText(/item in pool/i)).toBeInTheDocument();
+    rerender(<SpinControls onSpin={vi.fn()} loading={false} disabled={false} poolCount={1000} />);
+    expect(screen.getByText('1,000')).toBeInTheDocument();
+    expect(screen.getByText(/items in pool/i)).toBeInTheDocument();
+  });
 });

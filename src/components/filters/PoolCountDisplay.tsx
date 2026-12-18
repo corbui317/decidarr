@@ -5,6 +5,8 @@ interface PoolCountDisplayProps {
   loadingPoolCount?: boolean;
 }
 
+import { formatNumber, pluralNoun } from '@/lib/format';
+
 export default function PoolCountDisplay({
   poolCount,
   totalItems,
@@ -26,7 +28,7 @@ export default function PoolCountDisplay({
       ) : poolCount === 0 ? (
         <div className="text-sm">
           <div className="flex items-center gap-2 text-red-400 font-medium">
-            <span>No items match your filters</span>
+            <span>{totalItems === 0 ? 'This library is empty' : 'No items match your filters'}</span>
           </div>
           {emptyReason && (
             <p className="text-red-300/70 text-xs mt-1">{emptyReason}</p>
@@ -35,11 +37,11 @@ export default function PoolCountDisplay({
       ) : (
         <div className="flex items-center justify-between text-sm">
           <span className="text-green-400">
-            <span className="font-bold">{poolCount}</span>
+            <span className="font-bold">{formatNumber(poolCount ?? 0)}</span>
             {totalItems && poolCount !== totalItems && (
-              <span className="text-green-400/70"> / {totalItems}</span>
+              <span className="text-green-400/70"> / {formatNumber(totalItems)}</span>
             )}
-            <span className="ml-1">items match</span>
+            <span className="ml-1">{pluralNoun(poolCount ?? 0, 'item')} match</span>
           </span>
         </div>
       )}
