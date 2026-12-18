@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main, fm/spec-18-integration]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -28,6 +32,9 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      - name: Typecheck mobile app
+        run: npm run mobile:typecheck
 
       - name: Unit and integration tests
         run: npm run test
