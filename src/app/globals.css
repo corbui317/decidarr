@@ -3,6 +3,68 @@
 @tailwind utilities;
 
 /* ─── Mobile / PWA ─────────────────────────────────────────────────────────── */
+html {
+  /* No grey flash over tapped controls; every control has its own :active state below. */
+  -webkit-tap-highlight-color: transparent;
+  /* No font inflation when the phone rotates to landscape. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* The app is a shell, not a document: no pull-to-refresh or rubber band on the page itself.
+   Inner scrollers (the settings dialog) opt into overscroll-behavior: contain. */
+html,
+body {
+  overscroll-behavior: none;
+}
+
+/* Controls never double-tap-zoom, so the browser can fire click without waiting. */
+button,
+a,
+summary,
+label,
+select,
+input,
+[role="button"],
+[role="tab"] {
+  touch-action: manipulation;
+}
+
+/* Text that is a control must not be selected by a long press. Content text stays selectable. */
+button,
+[role="button"],
+[role="tab"] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Press feedback on touch-down, which works for every input type (hover is gated to real mice). */
+button:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active {
+    transform: none;
+  }
+}
+
+/* Small controls (icon buttons, chips) get a 44px hit area on touch without changing how they look. */
+@media (pointer: coarse) {
+  .hit-slop {
+    position: relative;
+  }
+
+  .hit-slop::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+}
+
 .safe-area-padding {
   padding-left: env(safe-area-inset-left, 0);
   padding-right: env(safe-area-inset-right, 0);
@@ -215,8 +277,10 @@
   transition: left 0.5s;
 }
 
-.card-shine:hover::before {
-  left: 100%;
+@media (hover: hover) and (pointer: fine) {
+  .card-shine:hover::before {
+    left: 100%;
+  }
 }
 
 /* ─── Vegas / Macao neon border ──────────────────────────────────────────── */

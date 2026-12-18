@@ -15,6 +15,8 @@ function themeColor(name: string): string {
 }
 
 const config: Config = {
+  // Compiles every hover: variant into @media (hover: hover) so a tap never leaves a control stuck in :hover.
+  future: { hoverOnlyWhenSupported: true },
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
