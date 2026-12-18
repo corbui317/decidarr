@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import LibrarySelector from '@/components/LibrarySelector';
 
 vi.mock('@/lib/api', () => ({
@@ -47,5 +47,27 @@ describe('LibrarySelector', () => {
     buttonsInGroup.forEach((button) => {
       expect(button.closest('button')).toBe(button);
     });
+  });
+
+  it('keeps a library row clickable while its items are still syncing', async () => {
+    const { libraryApi } = await import('@/lib/api');
+    (libraryApi.getItems as ReturnType<typeof vi.fn>).mockReturnValue(new Promise(() => {}));
+    render(
+      <LibrarySelector
+        selectedLibraries={[]}
+        onSelect={onSelect}
+        mediaType="movie"
+        onMediaTypeChange={onMediaTypeChange}
+      />
+    );
+
+    const group = await screen.findByRole('group', { name: 'Movies' });
+    const row = within(group).getByRole('button', { name: /Movies/ });
+    fireEvent.click(row);
+    expect(onSelect).toHaveBeenLastCalledWith(['lib-1']);
+    expect((row as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(row);
+    expect(onSelect).toHaveBeenCalledTimes(2);
   });
 });

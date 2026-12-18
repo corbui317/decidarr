@@ -54,3 +54,21 @@ describe('MovieCard watched toggle', () => {
     expect(screen.getByRole('button', { name: 'Mark as watched' })).toBeTruthy();
   });
 });
+
+describe('MovieCard device picker', () => {
+  const playLinks = { web: 'https://x/web', app: 'plex://app', ios: 'plex://ios', android: 'plex://android', machineId: 'm' };
+
+  it('closes on Escape and hands focus back to the button that opened it', async () => {
+    render(<MovieCard item={item} playLinks={playLinks as never} />);
+    const trigger = screen.getByRole('button', { name: 'Choose playback device' });
+
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Play on device')).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+  });
+});

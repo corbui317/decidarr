@@ -80,6 +80,7 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
   const [showDevicePicker, setShowDevicePicker] = useState(false);
   const [selectedDevice, setSelectedDevice] = useState<PlayDevice['id']>('web');
   const devicePickerRef = useRef<HTMLDivElement>(null);
+  const deviceTriggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setWatched(isWatched);
@@ -97,6 +98,18 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // Escape closes the picker and hands focus back to the button that opened it.
+  useEffect(() => {
+    if (!showDevicePicker) return;
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setShowDevicePicker(false);
+      deviceTriggerRef.current?.focus();
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [showDevicePicker]);
 
   const handlePlayOnDevice = useCallback((deviceId: PlayDevice['id']) => {
     if (!playLinks) return;
@@ -257,7 +270,9 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
                     </svg>
                   </button>
                   <button
+                    ref={deviceTriggerRef}
                     onClick={() => setShowDevicePicker(!showDevicePicker)}
+                    aria-expanded={showDevicePicker}
                     className="touch-target w-11 rounded-r-full flex items-center justify-center
                               bg-decidarr-primary text-white hover:bg-decidarr-accent
                               transition-all shadow-lg border-l border-black/20"
@@ -276,7 +291,7 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
                     <motion.div
                       initial={{ opacity: 0, y: -10, scale: 0.95 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                      exit={{ opacity: 0, y: -10, scale: 0.95, pointerEvents: 'none' }}
                       transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
                       style={{ transformOrigin: 'top right' }}
                       className="absolute right-0 top-14 z-50 w-56 bg-decidarr-dark

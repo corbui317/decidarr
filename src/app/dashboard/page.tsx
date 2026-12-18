@@ -232,14 +232,17 @@ export default function Dashboard() {
               />
             </div>
 
-            <div className="mt-2 lg:mt-0 lg:col-start-2 lg:col-span-2 lg:row-start-1 lg:row-span-2">
-              <AnimatePresence mode="wait">
+            {/* relative: popLayout takes the leaving view out of the flow, positioned against this box. */}
+            <div className="relative mt-2 lg:mt-0 lg:col-start-2 lg:col-span-2 lg:row-start-1 lg:row-span-2">
+              {/* popLayout, not wait: the next view appears at once (Skip, Spin Again, Back to Machine)
+                  and the leaving one fades out beside it instead of holding the new one back. */}
+              <AnimatePresence mode="popLayout">
                 {phase === 'result' && result ? (
                   <motion.div
                     key="result"
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -20 }}
+                    exit={{ opacity: 0, y: -20, pointerEvents: 'none', transition: { duration: 0.15 } }}
                     className="space-y-6"
                   >
                     <div className="text-center">
@@ -289,7 +292,7 @@ export default function Dashboard() {
                     key="animating"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
+                    exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }}
                     className="flex flex-col items-center justify-center min-h-[min(500px,70vh)]"
                   >
                     <SpinAnimationPlayer
@@ -304,7 +307,7 @@ export default function Dashboard() {
                     key="controls"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
+                    exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }}
                     className="flex flex-col items-center justify-center min-h-[min(500px,70vh)]"
                   >
                     <SpinControls
