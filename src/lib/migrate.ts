@@ -105,6 +105,28 @@ function isKnownPlexUserId(plexUserId: string): boolean {
   return /^\d+$/.test(plexUserId);
 }
 
+/** The startup migration names a single-user install's Admin after its Plex username until they sign in. */
+function isUnboundAdmin(user: IUser): boolean {
+  return user.plexUserId.startsWith('migrated-') || user.plexUserId.startsWith('legacy-');
+}
+
+/**
+ * Gives the Admin of an install upgraded from single-user Decidarr their real Plex user
+ * id, at the first Sign-in by the account that owns the install's server. The caller has
+ * proved that ownership; this decides whether `admin` is still an unbound upgrade record
+ * (only then does it change anything) and no other User already holds `plexUserId`.
+ * Their Tautulli history could not be verified while their id was unknown (issue #60), so
+ * it is re-checked right away rather than at the next restart. Returns whether it bound.
+ */
+export async function bindUpgradedAdmin(admin: IUser, plexUserId: string): Promise<boolean> {
+  if (!isUnboundAdmin(admin) || (await User.exists({ plexUserId }))) return false;
+  admin.plexUserId = plexUserId;
+  await admin.save();
+  await dropNameMatchedTautulliHistory(admin._id as mongoose.Types.ObjectId);
+  logger.info('Bound the upgraded Admin to their Plex account', { plexUserId });
+  return true;
+}
+
 /**
  * Keeps a stored Tautulli play only when its recorded Tautulli user id equals its owner's
  * own numeric Plex user id (issue #60); the friendly-name match this replaced never
@@ -116,7 +138,7 @@ function isKnownPlexUserId(plexUserId: string): boolean {
  * so nothing here is ever guessed at. Re-running finds nothing left to drop.
  *
  * Scoped to every owner at startup, or to one owner right after a sign-in binds their real
- * Plex user id (`completePlexLogin` in `auth-login.ts`), through this one function, so an
+ * Plex user id (`bindUpgradedAdmin`), through this one function, so an
  * owner whose id becomes known between restarts does not wait for the next one.
  */
 export async function dropNameMatchedTautulliHistory(ownerId?: mongoose.Types.ObjectId): Promise<void> {

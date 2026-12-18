@@ -19,7 +19,7 @@ import {
   type FakeHandler,
   type FakePlexServer,
 } from '../helpers/fake-integrations';
-import { completePlexLogin } from '@/lib/auth-login';
+import { signIn } from '@/lib/sign-in';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { User, type IUser } from '@/lib/models/User';
 
@@ -141,8 +141,8 @@ describe('Moving the install to a different Plex server', () => {
     const { sent } = fakeTwoServers();
     expect((await saveServerUrl(NEW_SERVER)).status).toBe(200);
 
-    const again = await completePlexLogin(FRIEND_ACCOUNT_TOKEN);
-    expect(again).toMatchObject({ success: false, code: 'NO_SERVER_ACCESS', status: 403 });
+    const again = await signIn(FRIEND_ACCOUNT_TOKEN);
+    expect(again).toMatchObject({ ok: false, code: 'NO_SERVER_ACCESS' });
     expect(oldTokensSentTo(sent, NEW_SERVER)).toEqual([]);
   });
 

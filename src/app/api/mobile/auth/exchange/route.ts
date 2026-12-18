@@ -6,8 +6,8 @@ import {
 import { route } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
 import { MobileAuthCode } from '@/lib/models/MobileAuthCode';
-import { User } from '@/lib/models/User';
-import { completePlexLogin } from '@/lib/auth-login';
+import { signIn, toAuthUser } from '@/lib/sign-in';
+import { SIGN_IN_ERRORS } from '@/lib/auth-errors';
 import { issueTokenPair, redactToken } from '@/lib/mobile-auth/tokens';
 import { isPlexUnavailable, pollAuthPin } from '@/lib/services/plex-oauth';
 import { isRateLimited } from '@/lib/security/rate-limit';
@@ -82,20 +82,14 @@ export const POST = route(
       }
 
       try {
-        const loginResult = await completePlexLogin(plexToken);
-        if (!loginResult.success || !loginResult.user) {
+        // Sign-in issues no Session; this route issues only the mobile token pair, no web cookie.
+        const result = await signIn(plexToken);
+        if (!result.ok) {
           await MobileAuthCode.updateOne({ _id: authCode._id }, { $unset: { exchangedAt: 1 } });
-          return errorReply(loginResult.status || 401, {
-            error: loginResult.error || 'Login failed',
-            code: loginResult.code || 'AUTH_FAILED',
-          });
+          const { message, status } = SIGN_IN_ERRORS[result.code];
+          return errorReply(status, { error: message, code: result.code });
         }
-
-        const user = await User.findById(loginResult.user.id);
-        if (!user) {
-          await MobileAuthCode.updateOne({ _id: authCode._id }, { $unset: { exchangedAt: 1 } });
-          return errorReply(500, { error: 'User not found' });
-        }
+        const user = result.user;
 
         await backfillSyncRevisions(user._id);
 
@@ -117,7 +111,7 @@ export const POST = route(
           accessToken: tokens.accessToken,
           refreshToken: tokens.refreshToken,
           expiresIn: tokens.expiresIn,
-          user: loginResult.user,
+          user: toAuthUser(user),
         });
       } catch (err) {
         await MobileAuthCode.updateOne({ _id: authCode._id }, { $unset: { exchangedAt: 1 } });

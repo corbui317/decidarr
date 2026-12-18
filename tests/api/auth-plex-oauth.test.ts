@@ -2,17 +2,15 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { clearDatabase } from '../helpers/mongo';
 import { clearTestCookies, getTestCookie, setTestCookie } from '../helpers/cookies';
-import { seedConfiguredSettings } from '../helpers/auth';
+import { seedConfiguredSettings, seedTestUser } from '../helpers/auth';
 import { getOrCreateSettings } from '@/lib/models/Settings';
-import { fakeIntegrations, fakePlexTv, type FakeHandler, type SentRequest } from '../helpers/fake-integrations';
-
-const authLoginMocks = vi.hoisted(() => ({
-  completePlexLogin: vi.fn(),
-}));
-
-vi.mock('@/lib/auth-login', () => ({
-  completePlexLogin: authLoginMocks.completePlexLogin,
-}));
+import {
+  fakeIntegrations,
+  fakePlexTv,
+  TEST_PLEX_SERVER,
+  type FakeHandler,
+  type SentRequest,
+} from '../helpers/fake-integrations';
 
 import { POST as oauthStartPost } from '@/app/api/auth/plex/start/route';
 import { GET as oauthPollGet } from '@/app/api/auth/plex/poll/route';
@@ -35,10 +33,6 @@ describe('Plex OAuth API routes', () => {
     clearTestCookies();
     vi.clearAllMocks();
     ({ sent } = fakeIntegrations(fakePlexTv({ pin: { id: 123, code: 'pin-code' } })));
-    authLoginMocks.completePlexLogin.mockResolvedValue({
-      success: true,
-      user: { id: 'user-1', username: 'testuser', isAdmin: true },
-    });
   });
 
   afterEach(() => {
@@ -161,6 +155,75 @@ describe('Plex OAuth API routes', () => {
     expect(getTestCookie(OAUTH_PIN_COOKIE)).toBeUndefined();
     expect(getTestCookie(OAUTH_PIN_CODE_COOKIE)).toBeUndefined();
     expect(getTestCookie(OAUTH_STATE_COOKIE)).toBeUndefined();
+  });
+
+  describe('GET /api/auth/plex/poll once Plex has authorized the pin', () => {
+    const ACCOUNT = { id: 'plex-web-admin', username: 'webadmin', email: 'web@example.com' };
+
+    function authorizedPin() {
+      setTestCookie(OAUTH_PIN_COOKIE, '123');
+      setTestCookie(OAUTH_PIN_CODE_COOKIE, 'pin-code');
+      setTestCookie(OAUTH_STATE_COOKIE, 'state-abc');
+    }
+
+    function fakeAuthorizedPlexTv(servers: { owned: boolean }[]) {
+      return fakeIntegrations(
+        fakePlexTv({
+          pin: { id: 123, code: 'pin-code' },
+          authToken: 'plex-account-token',
+          account: ACCOUNT,
+          servers: servers.map(({ owned }) => ({ clientIdentifier: 'machine-1', owned, uri: TEST_PLEX_SERVER })),
+        })
+      );
+    }
+
+    it('sets the web session cookie for a successful sign-in', async () => {
+      await seedConfiguredSettings();
+      const admin = await seedTestUser({ plexUserId: ACCOUNT.id, plexUsername: ACCOUNT.username });
+      const settings = await getOrCreateSettings();
+      settings.adminUserId = admin._id;
+      await settings.save();
+      authorizedPin();
+      fakeAuthorizedPlexTv([{ owned: true }]);
+
+      const res = await oauthPollGet(pollRequest('http://localhost/api/auth/plex/poll?state=state-abc'));
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body).toMatchObject({ authorized: true, success: true, user: { id: String(admin._id), isAdmin: true } });
+      expect(getTestCookie('decidarr_session')).toBeTruthy();
+      expect(getTestCookie(OAUTH_PIN_COOKIE)).toBeUndefined();
+    });
+
+    it('sets no session cookie and answers the failure code table when sign-in is refused', async () => {
+      await seedConfiguredSettings();
+      authorizedPin();
+      fakeAuthorizedPlexTv([{ owned: false }]);
+
+      const res = await oauthPollGet(pollRequest('http://localhost/api/auth/plex/poll?state=state-abc'));
+
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'Authentication failed', code: 'NOT_APPROVED' });
+      expect(getTestCookie('decidarr_session')).toBeUndefined();
+    });
+
+    it('answers 503 PLEX_UNAVAILABLE when plex.tv is down during sign-in', async () => {
+      await seedConfiguredSettings();
+      authorizedPin();
+      const plexTv = fakePlexTv({ pin: { id: 123, code: 'pin-code' }, authToken: 'plex-account-token' });
+      fakeIntegrations((request) =>
+        request.url.pathname === '/api/v2/user' ? new Response('down', { status: 503 }) : plexTv(request)
+      );
+
+      const res = await oauthPollGet(pollRequest('http://localhost/api/auth/plex/poll?state=state-abc'));
+
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({
+        error: 'Plex.tv is unavailable. Login is temporarily blocked. Please try again later.',
+        code: 'PLEX_UNAVAILABLE',
+      });
+      expect(getTestCookie('decidarr_session')).toBeUndefined();
+    });
   });
 
   it('GET /api/auth/plex/poll also enforces configured setup secret before setup', async () => {

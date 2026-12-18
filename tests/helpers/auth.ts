@@ -1,4 +1,6 @@
 import jwt from 'jsonwebtoken';
+import { signIn, type SignInResult } from '@/lib/sign-in';
+import { issueSessionCookie } from '@/lib/request/session';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { User, IUser } from '@/lib/models/User';
 import { connectDB } from '@/lib/db';
@@ -135,4 +137,11 @@ export function createJsonRequest(
     headers: { 'Content-Type': 'application/json', Origin: new URL(url).origin },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
+}
+
+/** What the web poll route does: sign the Plex account in, and on success issue the web session cookie. */
+export async function signInOnWeb(plexAccountToken: string): Promise<SignInResult> {
+  const result = await signIn(plexAccountToken);
+  if (result.ok) await issueSessionCookie(result.user);
+  return result;
 }

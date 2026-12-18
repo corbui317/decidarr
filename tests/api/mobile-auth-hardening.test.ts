@@ -14,26 +14,37 @@ import { deriveKey, isCurrentCiphertext } from '@/lib/secrets';
 import {
   fakeIntegrations,
   fakePlexTv,
+  TEST_PLEX_SERVER,
   type FakePlexTvOptions,
   type SentRequest,
 } from '../helpers/fake-integrations';
 
 const PLEX_TOKEN = 'plex-token-hardening-test';
 
-vi.mock('@/lib/auth-login', () => ({
-  completePlexLogin: vi.fn(),
-}));
-
 import { POST as startPost } from '@/app/api/mobile/auth/start/route';
 import { POST as exchangePost } from '@/app/api/mobile/auth/exchange/route';
 import { POST as refreshPost } from '@/app/api/mobile/auth/refresh/route';
 import { GET as bootstrapGet } from '@/app/api/v1/sync/bootstrap/route';
-import { completePlexLogin } from '@/lib/auth-login';
 
 const DEVICE_ID = 'device-hardening-1';
 
+const ADMIN_PLEX_USER_ID = '1000099';
+
 let plexTv: FakePlexTvOptions;
 let sent: SentRequest[];
+/** While true, plex.tv answers the signed-in account lookup with a 503. */
+let plexTvDown: boolean;
+
+/** An Admin who owns this install's server and signs in with PLEX_TOKEN. */
+async function seedSigningInAdmin() {
+  const admin = await seedTestUser({ plexUserId: ADMIN_PLEX_USER_ID, plexUsername: 'mobileuser' });
+  const settings = await getOrCreateSettings();
+  settings.adminUserId = admin._id;
+  await settings.save();
+  plexTv.account = { id: ADMIN_PLEX_USER_ID, username: 'mobileuser', email: 'mobile@example.com' };
+  plexTv.servers = [{ clientIdentifier: 'machine-1', owned: true, uri: TEST_PLEX_SERVER }];
+  return admin;
+}
 
 const pinsCreated = () => sent.filter((r) => r.method === 'POST' && r.url.pathname === '/api/v2/pins');
 const pinPolls = () => sent.filter((r) => r.url.pathname.startsWith('/api/v2/pins/'));
@@ -67,7 +78,11 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
     vi.clearAllMocks();
     await seedConfiguredSettings();
     plexTv = { pin: { id: 777, code: 'PIN777' }, authToken: PLEX_TOKEN };
-    ({ sent } = fakeIntegrations(fakePlexTv(plexTv)));
+    plexTvDown = false;
+    const handler = fakePlexTv(plexTv);
+    ({ sent } = fakeIntegrations((request) =>
+      plexTvDown && request.url.pathname === '/api/v2/user' ? new Response('down', { status: 503 }) : handler(request)
+    ));
   });
 
   afterEach(() => {
@@ -217,12 +232,9 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
 
   describe('POST /api/mobile/auth/exchange', () => {
     it('stores the approved Plex token AES-256-GCM encrypted, never in plaintext', async () => {
-      vi.mocked(completePlexLogin).mockResolvedValueOnce({
-        success: false,
-        error: 'Authentication failed',
-        code: 'NOT_APPROVED',
-        status: 403,
-      });
+      // A Friend of the server nobody approved yet.
+      plexTv.account = { id: 'pending-friend', username: 'pending', email: 'pending@example.com' };
+      plexTv.servers = [{ clientIdentifier: 'machine-1', owned: false, uri: TEST_PLEX_SERVER }];
 
       const deviceCode = await startDeviceCode();
       const response = await exchangePost(exchangeRequest(deviceCode));
@@ -238,21 +250,20 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
     });
 
     it('reuses the encrypted token on retry and drops it once exchanged', async () => {
-      const user = await seedTestUser({ plexUsername: 'mobileuser' });
-      vi.mocked(completePlexLogin)
-        .mockResolvedValueOnce({ success: false, error: 'Plex.tv is unavailable', status: 503 })
-        .mockResolvedValueOnce({
-          success: true,
-          user: { id: user._id.toString(), username: 'mobileuser', isAdmin: true },
-        });
+      await seedSigningInAdmin();
 
       const deviceCode = await startDeviceCode();
-      expect((await exchangePost(exchangeRequest(deviceCode))).status).toBe(503);
+      plexTvDown = true;
+      const unavailable = await exchangePost(exchangeRequest(deviceCode));
+      expect(unavailable.status).toBe(503);
+      expect((await unavailable.json()).code).toBe('PLEX_UNAVAILABLE');
+      plexTvDown = false;
 
       const response = await exchangePost(exchangeRequest(deviceCode));
       expect(response.status).toBe(200);
       expect(pinPolls()).toHaveLength(1);
-      expect(vi.mocked(completePlexLogin)).toHaveBeenLastCalledWith(PLEX_TOKEN);
+      const lookups = sent.filter((r) => r.url.pathname === '/api/v2/user');
+      expect(lookups.map((r) => r.headers.get('X-Plex-Token'))).toEqual([PLEX_TOKEN, PLEX_TOKEN]);
 
       const stored = await MobileAuthCode.findOne({ deviceCode });
       expect(stored?.exchangedAt).toBeInstanceOf(Date);
@@ -273,11 +284,7 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
     });
 
     it('rejects a replayed device code once it has already been exchanged (audit: mobile exchange gaps)', async () => {
-      const user = await seedTestUser({ plexUsername: 'mobileuser' });
-      vi.mocked(completePlexLogin).mockResolvedValue({
-        success: true,
-        user: { id: user._id.toString(), username: 'mobileuser', isAdmin: true },
-      });
+      await seedSigningInAdmin();
 
       const deviceCode = await startDeviceCode();
       const first = await exchangePost(exchangeRequest(deviceCode));
@@ -313,11 +320,7 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
     });
 
     it('claims a device code atomically so concurrent exchanges cannot both mint tokens', async () => {
-      const user = await seedTestUser({ plexUsername: 'mobileuser' });
-      vi.mocked(completePlexLogin).mockResolvedValue({
-        success: true,
-        user: { id: user._id.toString(), username: 'mobileuser', isAdmin: true },
-      });
+      const user = await seedSigningInAdmin();
 
       const deviceCode = await startDeviceCode();
       const [first, second] = await Promise.all([
