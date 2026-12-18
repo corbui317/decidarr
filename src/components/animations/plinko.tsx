@@ -71,7 +71,8 @@ export const PlinkoAnimation = forwardRef<SpinAnimationHandle, PlinkoAnimationPr
       const start = performance.now();
 
       const tick = (now: number) => {
-        const t = Math.min((now - start) / durationMs, 1);
+        // rAF timestamps can precede performance.now() taken just before scheduling the first frame.
+        const t = Math.min(Math.max((now - start) / durationMs, 0), 1);
         const eased = 1 - Math.pow(1 - t, 2);
         const pathIndex = eased * (path.length - 1);
         const i = Math.floor(pathIndex);

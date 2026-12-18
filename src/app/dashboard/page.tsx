@@ -208,8 +208,10 @@ export default function Dashboard() {
       <Header />
       <div className="min-h-screen pb-8 pb-safe">
         <div className="max-w-7xl mx-auto px-4 py-4 sm:py-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-1 space-y-4">
+          {/* DOM order is the mobile order: setup, then the spin area, then history. On a phone the
+              spin area sits right under the filters, so the history list growing never pushes it. */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 lg:grid-rows-[auto_1fr] gap-x-6 gap-y-4">
+            <div className="lg:col-start-1 lg:row-start-1 space-y-4">
               <LibrarySelector
                 selectedLibraries={selectedLibraries}
                 onSelect={setSelectedLibraries}
@@ -228,25 +230,9 @@ export default function Dashboard() {
                 loadingPoolCount={loadingPoolCount}
                 overseerrWarning={overseerrWarning}
               />
-
-              {stats && (
-                <div className="bg-decidarr-secondary rounded-xl p-4">
-                  <h3 className="text-sm font-medium text-gray-400 mb-2">Pool Stats</h3>
-                  <p className="text-white">
-                    <span className="text-decidarr-primary font-bold">{formatNumber(stats.totalMatches)}</span>{' '}
-                    matching {pluralNoun(stats.totalMatches, 'item')}
-                  </p>
-                </div>
-              )}
-
-              <RecentSpins
-                refreshKey={historyRefreshKey}
-                onReapply={handleReapplyHistory}
-                onRevisit={handleRevisitHistory}
-              />
             </div>
 
-            <div className="lg:col-span-2">
+            <div className="mt-2 lg:mt-0 lg:col-start-2 lg:col-span-2 lg:row-start-1 lg:row-span-2">
               <AnimatePresence mode="wait">
                 {phase === 'result' && result ? (
                   <motion.div
@@ -367,17 +353,39 @@ export default function Dashboard() {
                       )}
                     </AnimatePresence>
 
-                    {selectedLibraries.length > 0 && phase === 'idle' && !error && poolCount !== 0 && (
-                      <p className="mt-6 text-gray-400 text-center max-w-md">
-                        {selectedLibraries.length}{' '}
-                        {selectedLibraries.length === 1 ? 'library' : 'libraries'} selected. Hit{' '}
-                        <span className="text-decidarr-primary font-semibold">SPIN</span> and let
-                        fate decide what you watch!
-                      </p>
-                    )}
+                    {/* Always present so the hint appearing does not re-center the SPIN button. */}
+                    <div className="mt-6 min-h-[3rem] max-w-md text-center text-gray-400">
+                      {selectedLibraries.length > 0 && phase === 'idle' && !error && poolCount !== 0 && (
+                        <p>
+                          {selectedLibraries.length}{' '}
+                          {selectedLibraries.length === 1 ? 'library' : 'libraries'} selected. Hit{' '}
+                          <span className="text-decidarr-primary font-semibold">SPIN</span> and let
+                          fate decide what you watch!
+                        </p>
+                      )}
+                    </div>
                   </motion.div>
                 )}
               </AnimatePresence>
+            </div>
+
+            <div className="lg:col-start-1 lg:row-start-2 space-y-4">
+              <RecentSpins
+                refreshKey={historyRefreshKey}
+                onReapply={handleReapplyHistory}
+                onRevisit={handleRevisitHistory}
+              />
+
+              {/* After Recent Spins: it first appears with the first spin result, and anything above it would be pushed down. */}
+              {stats && (
+                <div className="bg-decidarr-secondary rounded-xl p-4">
+                  <h3 className="text-sm font-medium text-gray-400 mb-2">Pool Stats</h3>
+                  <p className="text-white">
+                    <span className="text-decidarr-primary font-bold">{formatNumber(stats.totalMatches)}</span>{' '}
+                    matching {pluralNoun(stats.totalMatches, 'item')}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>
