@@ -113,7 +113,7 @@ export default function AdminTab() {
                   {friend.hasServerAccess ? 'Has server access' : 'No server access'}
                 </p>
               </div>
-              <label className="flex items-center gap-2 cursor-pointer">
+              <label className="flex items-center gap-2 min-h-[44px] cursor-pointer">
                 <span className="text-sm text-decidarr-text-muted">Access</span>
                 <input
                   type="checkbox"

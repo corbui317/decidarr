@@ -57,7 +57,7 @@ export default function StudiosFilter({
           <button
             onClick={() => setStudioTab('library')}
             aria-pressed={studioTab === 'library'}
-            className={`flex-1 py-1.5 px-2 text-xs rounded-lg transition ${
+            className={`hit-slop flex-1 py-1.5 px-2 text-xs rounded-lg transition ${
               studioTab === 'library'
                 ? 'bg-decidarr-primary text-decidarr-dark'
                 : 'bg-decidarr-dark text-gray-400 hover:text-white'
@@ -68,7 +68,7 @@ export default function StudiosFilter({
           <button
             onClick={() => setStudioTab('streaming')}
             aria-pressed={studioTab === 'streaming'}
-            className={`flex-1 py-1.5 px-2 text-xs rounded-lg transition ${
+            className={`hit-slop flex-1 py-1.5 px-2 text-xs rounded-lg transition ${
               studioTab === 'streaming'
                 ? 'bg-decidarr-primary text-decidarr-dark'
                 : 'bg-decidarr-dark text-gray-400 hover:text-white'
@@ -79,7 +79,7 @@ export default function StudiosFilter({
           <button
             onClick={() => setStudioTab('traditional')}
             aria-pressed={studioTab === 'traditional'}
-            className={`flex-1 py-1.5 px-2 text-xs rounded-lg transition ${
+            className={`hit-slop flex-1 py-1.5 px-2 text-xs rounded-lg transition ${
               studioTab === 'traditional'
                 ? 'bg-decidarr-primary text-decidarr-dark'
                 : 'bg-decidarr-dark text-gray-400 hover:text-white'
@@ -99,7 +99,7 @@ export default function StudiosFilter({
               type="button"
               onClick={() => onToggleStudio(studio)}
               aria-pressed={selectedStudios.includes(studio)}
-              className={`px-3 py-1 rounded-full text-xs transition ${
+              className={`hit-slop px-3 py-1 rounded-full text-xs transition ${
                 selectedStudios.includes(studio)
                   ? 'bg-decidarr-primary text-decidarr-dark'
                   : 'bg-decidarr-dark text-gray-300 hover:text-white'

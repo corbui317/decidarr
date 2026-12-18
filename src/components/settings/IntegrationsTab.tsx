@@ -122,7 +122,7 @@ export default function IntegrationsTab() {
         </div>
       )}
 
-      <div className="flex gap-2 mb-6 border-b border-decidarr-border" role="tablist" aria-label="Integration types">
+      <div className="flex gap-2 mb-6 overflow-x-auto overscroll-x-contain border-b border-decidarr-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Integration types">
         {(['plex', 'tmdb', 'tautulli', 'overseerr'] as const).map((tab) => (
           <button
             key={tab}
@@ -134,7 +134,7 @@ export default function IntegrationsTab() {
               setSubTab(tab);
               clearMessages();
             }}
-            className={`px-4 py-2 font-medium transition-colors ${
+            className={`shrink-0 min-h-[44px] px-4 py-2 font-medium transition-colors ${
               subTab === tab
                 ? 'text-decidarr-primary border-b-2 border-decidarr-primary'
                 : 'text-decidarr-text-muted hover:text-decidarr-text'

@@ -35,7 +35,7 @@ export default function ContentRatingFilter({
             type="button"
             onClick={() => onToggleContentRating(rating)}
             aria-pressed={selectedContentRatings.includes(rating)}
-            className={`px-3 py-1 rounded-full text-sm transition ${
+            className={`hit-slop px-3 py-1 rounded-full text-sm transition ${
               selectedContentRatings.includes(rating)
                 ? 'bg-decidarr-primary text-decidarr-dark'
                 : 'bg-decidarr-dark text-gray-300 hover:text-white'

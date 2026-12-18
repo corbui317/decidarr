@@ -35,6 +35,17 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     };
   }, [isOpen]);
 
+  // The page behind the dialog must not scroll (or rubber-band) while it is open.
+  useEffect(() => {
+    if (!isOpen) return;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = 'hidden';
+    return () => {
+      root.style.overflow = previous;
+    };
+  }, [isOpen]);
+
   useEffect(() => {
     if (!isOpen || !modalRef.current) return;
 
@@ -82,7 +93,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const visibleTabs = tabs.filter((tab) => !tab.adminOnly || isAdmin);
 
   return (
-    <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+    <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 pr-[max(1rem,env(safe-area-inset-right,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] pl-[max(1rem,env(safe-area-inset-left,0px))] overscroll-contain">
       <div
         ref={modalRef}
         className="bg-decidarr-surface border border-decidarr-border rounded-2xl max-w-2xl w-full h-[min(40rem,90dvh)] flex flex-col shadow-2xl"
@@ -113,7 +124,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
           </button>
         </div>
 
-        <div className="flex border-b border-decidarr-border px-6" role="tablist" aria-label="Settings sections">
+        <div className="flex overflow-x-auto overscroll-x-contain border-b border-decidarr-border px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Settings sections">
           {visibleTabs.map((tab) => (
             <button
               key={tab.id}
@@ -122,7 +133,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
               aria-selected={activeTab === tab.id}
               aria-controls={`tab-panel-${tab.id}`}
               onClick={() => switchTab(tab.id)}
-              className={`px-4 py-3 text-sm font-medium transition-colors border-b-2 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-decidarr-primary ${
+              className={`shrink-0 min-h-[44px] px-4 py-3 text-sm font-medium transition-colors border-b-2 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-decidarr-primary ${
                 activeTab === tab.id
                   ? 'border-decidarr-primary text-decidarr-primary'
                   : 'border-transparent text-decidarr-text-muted hover:text-decidarr-text'
@@ -133,7 +144,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-6">
           {activeTab === 'appearance' && <AppearanceTab />}
           {activeTab === 'general' && <GeneralTab />}
           {activeTab === 'integrations' && <IntegrationsTab />}

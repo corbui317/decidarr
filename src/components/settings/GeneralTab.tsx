@@ -123,7 +123,7 @@ export default function GeneralTab() {
         onClick={handleSave}
         disabled={saving}
         aria-busy={saving}
-        className="w-full bg-decidarr-primary text-black font-medium py-2 px-4 rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        className="w-full bg-decidarr-primary text-black font-medium py-2 px-4 min-h-[44px] rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
         {saving ? (
           <>

@@ -117,7 +117,7 @@ export default function PlexIntegration({
           type="button"
           onClick={handleTestPlex}
           disabled={saving || !plexServerUrl.trim()}
-          className="flex-1 bg-decidarr-surface text-decidarr-text font-medium py-2 px-4 rounded-lg border border-decidarr-border hover:border-decidarr-primary transition-colors disabled:opacity-50"
+          className="flex-1 bg-decidarr-surface text-decidarr-text font-medium py-2 px-4 min-h-[44px] rounded-lg border border-decidarr-border hover:border-decidarr-primary transition-colors disabled:opacity-50"
         >
           {saving ? 'Testing...' : 'Test Connection'}
         </button>
@@ -125,7 +125,7 @@ export default function PlexIntegration({
           type="button"
           onClick={handleSavePlex}
           disabled={saving || !plexServerUrl.trim()}
-          className="flex-1 bg-decidarr-primary text-black font-medium py-2 px-4 rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
+          className="flex-1 bg-decidarr-primary text-black font-medium py-2 px-4 min-h-[44px] rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
         >
           {saving ? 'Saving...' : 'Save'}
         </button>

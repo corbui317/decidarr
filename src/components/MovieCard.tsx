@@ -305,7 +305,7 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
                           <button
                             key={device.id}
                             onClick={() => handlePlayOnDevice(device.id)}
-                            className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg
+                            className={`w-full flex items-center gap-3 px-3 py-2 min-h-[44px] rounded-lg
                                       text-left transition-colors ${
                                         selectedDevice === device.id
                                           ? 'bg-decidarr-primary/20 text-decidarr-primary'
