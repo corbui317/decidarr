@@ -26,8 +26,13 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
   useEffect(() => {
     if (!isOpen) return;
+    // Whatever had focus when the dialog opened (the Settings button) gets it back on close.
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const timer = setTimeout(() => closeButtonRef.current?.focus(), 50);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (opener?.isConnected) opener.focus();
+    };
   }, [isOpen]);
 
   useEffect(() => {
