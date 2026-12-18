@@ -34,17 +34,38 @@ function SpinThumb({ entry }: { entry: SpinHistoryEntry }) {
   );
 }
 
+const COUNT_KEY = 'decidarr:recent-spins-count';
+
+/** Rows the list had last time, so the loading skeleton takes the size the list is about to have. */
+function readStoredCount(): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    const n = Number(window.localStorage.getItem(COUNT_KEY));
+    return Number.isInteger(n) && n > 0 ? Math.min(n, 10) : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: RecentSpinsProps) {
   const [items, setItems] = useState<SpinHistoryEntry[]>([]);
+  // Only true until the first answer: a refresh keeps the current list on screen instead of
+  // collapsing it to a "Loading..." card and growing it back.
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The dashboard only mounts this after sign-in on the client, so reading storage here cannot mismatch a server render.
+  const [skeletonRows] = useState(readStoredCount);
 
   const loadHistory = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
       const data = await spinHistoryApi.list(1, 10);
       setItems(data.items);
+      setError(null);
+      try {
+        window.localStorage.setItem(COUNT_KEY, String(data.items.length));
+      } catch {
+        // Storage can be unavailable (private mode); the skeleton then falls back to the empty size.
+      }
     } catch (err) {
       console.error('Failed to load spin history:', err);
       setError('Could not load recent spins');
@@ -69,8 +90,24 @@ export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: Re
   if (loading) {
     return (
       <div className="bg-decidarr-secondary rounded-xl p-4">
-        <h3 className="text-sm font-medium text-gray-400 mb-2">Recent Spins</h3>
-        <p className="text-gray-500 text-sm">Loading...</p>
+        <h3 className={`text-sm font-medium text-gray-400 ${skeletonRows > 0 ? 'mb-3' : 'mb-2'}`}>Recent Spins</h3>
+        {skeletonRows > 0 ? (
+          <ul className="space-y-2" aria-hidden="true">
+            {Array.from({ length: skeletonRows }, (_, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 p-2 rounded-lg bg-decidarr-dark/50">
+                <div className="w-10 h-14 flex-shrink-0 rounded bg-decidarr-dark animate-pulse" />
+                <div className="flex-1 min-w-[8rem] space-y-1">
+                  <div className="h-5 w-2/3 rounded bg-decidarr-dark animate-pulse" />
+                  <div className="h-4 w-1/3 rounded bg-decidarr-dark animate-pulse" />
+                </div>
+                <div className="w-full h-[44px] sm:w-auto" />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="h-5 w-1/2 rounded bg-decidarr-dark animate-pulse" aria-hidden="true" />
+        )}
+        <p className="sr-only" role="status">Loading recent spins</p>
       </div>
     );
   }

@@ -87,9 +87,16 @@ export default function LibrarySelector({
   };
 
   if (loading) {
+    // Same chrome as the loaded card (heading, type toggle, one library row), so the cards
+    // below do not jump down when the list arrives.
     return (
-      <div className="flex items-center justify-center p-8">
-        <LoadingSpinner />
+      <div className="bg-decidarr-secondary rounded-xl p-4" role="status" aria-label="Loading libraries">
+        <h3 className="text-lg font-semibold text-white mb-4">Select Libraries</h3>
+        <div className="flex gap-2 mb-4" aria-hidden="true">
+          <div className="flex-1 h-10 rounded-lg bg-decidarr-dark animate-pulse" />
+          <div className="flex-1 h-10 rounded-lg bg-decidarr-dark animate-pulse" />
+        </div>
+        <div className="h-[60px] rounded-lg bg-decidarr-dark animate-pulse" aria-hidden="true" />
       </div>
     );
   }
