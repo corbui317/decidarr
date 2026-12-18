@@ -9,7 +9,7 @@ import { MobileAuthCode } from '@/lib/models/MobileAuthCode';
 import { User } from '@/lib/models/User';
 import { completePlexLogin } from '@/lib/auth-login';
 import { issueTokenPair, redactToken } from '@/lib/mobile-auth/tokens';
-import { pollAuthPin } from '@/lib/services/plex-oauth';
+import { isPlexUnavailable, pollAuthPin } from '@/lib/services/plex-oauth';
 import { isRateLimited } from '@/lib/security/rate-limit';
 import { backfillSyncRevisions } from '@/lib/sync/service';
 import { createLogger } from '@/lib/logger';
@@ -125,7 +125,7 @@ export const POST = route(
       }
     } catch (err) {
       const msg = (err as Error).message;
-      if (msg === 'PLEX_UNAVAILABLE') {
+      if (isPlexUnavailable(err)) {
         return errorReply(503, { error: 'Plex.tv is unavailable. Please try again later.', code: 'PLEX_UNAVAILABLE' });
       }
       if (msg === 'PLEX_PIN_EXPIRED' || msg === 'PLEX_PIN_INVALID') {

@@ -65,6 +65,27 @@ describe('Plex OAuth API routes', () => {
     expect(getTestCookie(OAUTH_PIN_CODE_COOKIE)).toBe('pin-code');
   });
 
+  it.each([
+    ['answers 5xx', () => new Response('down', { status: 502 })],
+    [
+      'cannot be reached',
+      () => {
+        throw new Error('connect ECONNREFUSED');
+      },
+    ],
+  ])('POST /api/auth/plex/start answers 503 when plex.tv %s', async (_case, answer) => {
+    await seedConfiguredSettings();
+    fakeIntegrations(answer as FakeHandler);
+
+    const res = await oauthStartPost(new Request('http://localhost/api/auth/plex/start', { method: 'POST' }));
+
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe(
+      'Plex.tv is unavailable. Login is temporarily blocked. Please try again later.'
+    );
+    expect(getTestCookie(OAUTH_STATE_COOKIE)).toBeUndefined();
+  });
+
   it('POST /api/auth/plex/start requires setup secret when configured before setup', async () => {
     vi.stubEnv('DECIDARR_SETUP_SECRET', 'expected-setup-secret');
 

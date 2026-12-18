@@ -75,6 +75,17 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
   });
 
   describe('POST /api/mobile/auth/start', () => {
+    it('answers 503 PLEX_UNAVAILABLE when plex.tv cannot be reached', async () => {
+      fakeIntegrations(() => {
+        throw new Error('connect ECONNREFUSED');
+      });
+
+      const response = await startPost(startRequest());
+
+      expect(response.status).toBe(503);
+      expect((await response.json()).code).toBe('PLEX_UNAVAILABLE');
+    });
+
     it('a spoofed, rotating X-Forwarded-For cannot dodge the global ceiling without TRUST_PROXY (H4)', async () => {
       const statuses: number[] = [];
       for (let i = 0; i < 51; i++) {

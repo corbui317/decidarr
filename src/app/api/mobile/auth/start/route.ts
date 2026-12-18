@@ -2,7 +2,7 @@ import { mobileAuthStartRequestSchema, mobileAuthStartResponseSchema } from '@de
 import { route } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
 import { MobileAuthCode } from '@/lib/models/MobileAuthCode';
-import { buildPlexAuthUrl, createAuthPin } from '@/lib/services/plex-oauth';
+import { buildPlexAuthUrl, createAuthPin, isPlexUnavailable } from '@/lib/services/plex-oauth';
 import {
   authCodeExpiresAt,
   generateDeviceCode,
@@ -74,7 +74,7 @@ export const POST = route(
       });
     } catch (err) {
       const msg = (err as Error).message;
-      if (msg === 'PLEX_UNAVAILABLE') {
+      if (isPlexUnavailable(err)) {
         return errorReply(503, { error: 'Plex.tv is unavailable. Please try again later.', code: 'PLEX_UNAVAILABLE' });
       }
       logger.error('Mobile auth start failed', { error: msg });

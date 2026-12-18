@@ -5,6 +5,7 @@ import { route } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
 import {
   pollAuthPin,
+  isPlexUnavailable,
   OAUTH_PIN_COOKIE,
   OAUTH_PIN_CODE_COOKIE,
   OAUTH_STATE_COOKIE,
@@ -104,7 +105,7 @@ export const GET = route(
       return reply({ authorized: true, success: true, user: result.user });
     } catch (err) {
       const msg = (err as Error).message;
-      if (msg === 'PLEX_UNAVAILABLE') {
+      if (isPlexUnavailable(err)) {
         return errorReply(503, {
           error: 'Plex.tv is unavailable. Login is temporarily blocked. Please try again later.',
           code: 'PLEX_UNAVAILABLE',
