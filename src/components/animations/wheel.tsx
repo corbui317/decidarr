@@ -83,7 +83,8 @@ export const WheelOfFortuneAnimation = forwardRef<SpinAnimationHandle, WheelAnim
       const start = performance.now();
 
       const tick = (now: number) => {
-        const t = Math.min((now - start) / durationMs, 1);
+        // rAF timestamps can precede performance.now() taken just before scheduling the first frame.
+        const t = Math.min(Math.max((now - start) / durationMs, 0), 1);
         const eased = 1 - Math.pow(1 - t, 4);
         setOffset(startOffset + (targetOffset - startOffset) * eased);
         if (t < 1) {
@@ -128,16 +129,19 @@ export const WheelOfFortuneAnimation = forwardRef<SpinAnimationHandle, WheelAnim
             ))}
           </div>
         </div>
-        {stopped && (
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            title={result.title}
-            className="mt-4 text-decidarr-primary font-semibold text-center max-w-xs line-clamp-2 [overflow-wrap:anywhere]"
-          >
-            {result.title}
-          </motion.p>
-        )}
+        {/* The title slot is always there (two lines tall), so landing does not re-center the wheel. */}
+        <div className="mt-4 h-12 max-w-xs">
+          {stopped && (
+            <motion.p
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              title={result.title}
+              className="text-decidarr-primary font-semibold text-center line-clamp-2 [overflow-wrap:anywhere]"
+            >
+              {result.title}
+            </motion.p>
+          )}
+        </div>
       </div>
     );
   }
