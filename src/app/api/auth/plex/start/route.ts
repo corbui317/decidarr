@@ -10,6 +10,7 @@ import {
   OAUTH_PIN_COOKIE,
   OAUTH_PIN_CODE_COOKIE,
   getOAuthCookieOptions,
+  isPlexUnavailable,
 } from '@/lib/services/plex-oauth';
 import { createLogger } from '@/lib/logger';
 import { assertSetupSecretAllowed, isCorrectSetupSecret } from '@/lib/security/setup-secret';
@@ -57,7 +58,7 @@ export const POST = route(
       return reply({ authUrl, pinId: pin.id, state });
     } catch (err) {
       const msg = (err as Error).message;
-      if (msg === 'PLEX_UNAVAILABLE') {
+      if (isPlexUnavailable(err)) {
         return errorReply(503, {
           error: 'Plex.tv is unavailable. Login is temporarily blocked. Please try again later.',
         });

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import mongoose from 'mongoose';
 import { clearDatabase } from '../helpers/mongo';
-import { clearTestCookies, getTestCookie } from '../helpers/cookies';
+import { clearTestCookies } from '../helpers/cookies';
 import {
   seedLegacyInstall,
   seedSingleUserInstall,
@@ -19,14 +19,13 @@ import { resetMigrationStateForTests, runMigrations } from '@/lib/migrate';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { User, userTokenLocation } from '@/lib/models/User';
 import { getLegacyMasterKey, isCurrentCiphertext, encryptSecret } from '@/lib/secrets';
-import { completePlexLogin } from '@/lib/auth-login';
 import { GET as statusGet } from '@/app/api/settings/status/route';
 import { POST as restartPost } from '@/app/api/test/restart/route';
 import { GET as settingsGet } from '@/app/api/settings/route';
 import { GET as spinHistoryGet } from '@/app/api/spin-history/route';
 import { GET as watchedGet } from '@/app/api/watched/route';
 import { GET as preferencesGet } from '@/app/api/users/me/preferences/route';
-import { createJsonRequest, seedConfiguredSettings, seedTestUser } from '../helpers/auth';
+import { createJsonRequest, seedConfiguredSettings, seedTestUser, signInOnWeb } from '../helpers/auth';
 
 /** A real upgrade restarts the server: no cached connection, no migration run yet. */
 function simulateRestart(): void {
@@ -90,13 +89,12 @@ describe('Upgrading a legacy install to DECIDARR_SECRET', () => {
 
     // The legacy admin signs in through Plex OAuth and keeps admin rights.
     const { sent } = fakeLegacyPlex();
-    const login = await completePlexLogin('fresh-oauth-token');
-    expect(login).toMatchObject({ success: true, user: { isAdmin: true } });
+    const login = await signInOnWeb('fresh-oauth-token');
+    expect(login).toMatchObject({ ok: true, user: { isAdmin: true } });
     expect(sent.map(({ url, headers }) => [url.pathname, headers.get('X-Plex-Token')])).toEqual([
       ['/api/v2/user', 'fresh-oauth-token'],
       ['/api/v2/resources', 'fresh-oauth-token'],
     ]);
-    expect(getTestCookie('decidarr_session')).toBeTruthy();
     expect(await User.countDocuments({ plexUserId: LEGACY_ADMIN_PLEX_USER_ID })).toBe(1);
   });
 });
@@ -124,8 +122,8 @@ describe('Upgrading a single-user install', () => {
 
     // The owner of the install's Plex server signs in with Plex OAuth.
     fakeLegacyPlex();
-    const login = await completePlexLogin('fresh-oauth-token');
-    expect(login).toMatchObject({ success: true, user: { isAdmin: true } });
+    const login = await signInOnWeb('fresh-oauth-token');
+    expect(login).toMatchObject({ ok: true, user: { isAdmin: true } });
     expect(await User.countDocuments()).toBe(1);
     const settings = await getOrCreateSettings();
     expect((await User.findById(settings.adminUserId))?.plexUserId).toBe(LEGACY_ADMIN_PLEX_USER_ID);
@@ -159,8 +157,8 @@ describe('Upgrading a single-user install', () => {
         servers: [{ clientIdentifier: LEGACY_MACHINE_ID, owned: false, uri: 'http://192.168.1.10:32400' }],
       })
     );
-    const login = await completePlexLogin('friend-oauth-token');
-    expect(login).toMatchObject({ success: false, code: 'NOT_APPROVED' });
+    const login = await signInOnWeb('friend-oauth-token');
+    expect(login).toMatchObject({ ok: false, code: 'NOT_APPROVED' });
     const admin = await User.findById((await getOrCreateSettings()).adminUserId);
     expect(admin?.plexUserId).toMatch(/^migrated-/);
   });
@@ -194,8 +192,8 @@ describe('Upgrading a single-user install', () => {
 
     // The owner of the install's Plex server signs in, binding their real Plex user id.
     fakeLegacyPlex();
-    const login = await completePlexLogin('fresh-oauth-token');
-    expect(login).toMatchObject({ success: true, user: { isAdmin: true } });
+    const login = await signInOnWeb('fresh-oauth-token');
+    expect(login).toMatchObject({ ok: true, user: { isAdmin: true } });
 
     expect(await WatchedItem.findOne({ userId: settings.adminUserId, plexId: 'tautulli-1' })).toBeNull();
     const change = await SyncChange.findOne({ userId: settings.adminUserId, entityType: 'watched', entityId: 'tautulli-1' });
@@ -288,9 +286,8 @@ describe('Restarting with a different DECIDARR_SECRET', () => {
     expect(before.status).toBe(200);
 
     fakeIntegrations(fakePlex({ serverUri: 'http://192.168.1.10:32400', machineId: 'machine-a' }));
-    const login = await completePlexLogin('fresh-oauth-token');
-    expect(login).toMatchObject({ success: true, user: { isAdmin: true } });
-    expect(getTestCookie('decidarr_session')).toBeTruthy();
+    const login = await signInOnWeb('fresh-oauth-token');
+    expect(login).toMatchObject({ ok: true, user: { isAdmin: true } });
 
     const after = await statusGet(createJsonRequest('http://localhost/api/settings/status', 'GET'));
     expect(after.status).toBe(200);
@@ -323,8 +320,8 @@ describe('Restarting with a different DECIDARR_SECRET', () => {
 
     // The admin signs in again (which re-enters their own Plex token) and is shown the rest.
     fakeIntegrations(fakePlex({ serverUri: 'http://192.168.1.10:32400', machineId: 'machine-1' }));
-    const login = await completePlexLogin('fresh-oauth-token');
-    expect(login).toMatchObject({ success: true, user: { isAdmin: true } });
+    const login = await signInOnWeb('fresh-oauth-token');
+    expect(login).toMatchObject({ ok: true, user: { isAdmin: true } });
     const res = await settingsGet(createJsonRequest('http://localhost/api/settings', 'GET'));
     expect(res.status).toBe(200);
     const body = await res.json();

@@ -5,11 +5,14 @@ import { route } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
 import {
   pollAuthPin,
+  isPlexUnavailable,
   OAUTH_PIN_COOKIE,
   OAUTH_PIN_CODE_COOKIE,
   OAUTH_STATE_COOKIE,
 } from '@/lib/services/plex-oauth';
-import { completePlexLogin } from '@/lib/auth-login';
+import { signIn, toAuthUser } from '@/lib/sign-in';
+import { SIGN_IN_ERRORS } from '@/lib/auth-errors';
+import { issueSessionCookie } from '@/lib/request/session';
 import { createLogger } from '@/lib/logger';
 import { assertSetupSecretAllowed } from '@/lib/security/setup-secret';
 import { isRateLimited } from '@/lib/security/rate-limit';
@@ -89,22 +92,22 @@ export const GET = route(
         return reply({ authorized: false });
       }
 
-      const result = await completePlexLogin(pin.authToken);
+      const result = await signIn(pin.authToken);
 
       clearOAuthCookies(cookieStore);
 
-      if (!result.success) {
-        return errorReply(result.status || 403, {
-          error: result.error ?? 'Login failed',
-          code: result.code || 'AUTH_FAILED',
-        });
+      if (!result.ok) {
+        const { message, status } = SIGN_IN_ERRORS[result.code];
+        return errorReply(status, { error: message, code: result.code });
       }
 
-      logger.info('Plex OAuth login complete', { username: result.user?.username });
-      return reply({ authorized: true, success: true, user: result.user });
+      await issueSessionCookie(result.user);
+
+      logger.info('Plex OAuth login complete', { username: result.user.plexUsername });
+      return reply({ authorized: true, success: true, user: toAuthUser(result.user) });
     } catch (err) {
       const msg = (err as Error).message;
-      if (msg === 'PLEX_UNAVAILABLE') {
+      if (isPlexUnavailable(err)) {
         return errorReply(503, {
           error: 'Plex.tv is unavailable. Login is temporarily blocked. Please try again later.',
           code: 'PLEX_UNAVAILABLE',

@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import LoadingSpinner from './LoadingSpinner';
 
 interface SpinControlsProps {
@@ -18,6 +18,8 @@ export default function SpinControls({
   disabledReason,
   poolCount,
 }: SpinControlsProps) {
+  const reduceMotion = useReducedMotion();
+
   const handleClick = () => {
     if (!disabled && !loading) {
       onSpin();
@@ -35,8 +37,8 @@ export default function SpinControls({
         <motion.button
           onClick={handleClick}
           disabled={disabled}
-          whileHover={!disabled ? { scale: 1.05 } : {}}
-          whileTap={!disabled ? { scale: 0.95 } : {}}
+          whileHover={!disabled && !reduceMotion ? { scale: 1.05 } : {}}
+          whileTap={!disabled && !reduceMotion ? { scale: 0.95 } : {}}
           aria-label="Spin for a random pick"
           className={`relative overflow-hidden rounded-full touch-target
                     ${disabled ? 'bg-gray-700 cursor-not-allowed' : 'bg-gradient-to-r from-decidarr-primary to-decidarr-accent cursor-pointer'}`}
@@ -51,7 +53,7 @@ export default function SpinControls({
             <div
               className="absolute inset-0 bg-gradient-to-r from-transparent
                           via-white/30 to-transparent -translate-x-full
-                          animate-[shimmer_2s_infinite]"
+                          animate-[shimmer_2s_infinite] motion-reduce:animate-none"
             />
           )}
         </motion.button>

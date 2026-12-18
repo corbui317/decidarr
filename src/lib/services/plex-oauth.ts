@@ -1,7 +1,7 @@
 import type { PlexFriendUser } from '@decidarr/api-contracts';
 import crypto from 'crypto';
 import { createLogger } from '../logger';
-import { createIntegrationClient, type IntegrationClient } from '../integrations/client';
+import { createIntegrationClient, IntegrationError, type IntegrationClient } from '../integrations/client';
 import { isSecureCookieEnabled } from '@/lib/security/cookie-options';
 import { Settings, SETTINGS_ID, getOrCreateSettings } from '../models/Settings';
 
@@ -74,6 +74,16 @@ async function plexTvClient(authToken?: string): Promise<IntegrationClient> {
   });
 }
 
+/** Whether plex.tv could not be reached or failed on its side, as opposed to refusing the request. */
+export function isPlexUnavailable(error: unknown): boolean {
+  return error instanceof IntegrationError && error.unavailable;
+}
+
+/** plex.tv answered with something no healthy plex.tv sends: treated as down, like a 5xx. */
+function plexTvUnavailable(message: string, status = 502): IntegrationError {
+  return new IntegrationError('plex.tv', 'http_status', message, Math.max(status, 500));
+}
+
 export function generateOAuthState(): string {
   return crypto.randomBytes(32).toString('hex');
 }
@@ -104,13 +114,13 @@ export async function createAuthPin(): Promise<PlexPin> {
       status: response.status,
       bodySnippet: snippet,
     });
-    throw new Error('PLEX_UNAVAILABLE');
+    throw plexTvUnavailable(`pin request answered ${response.status}`, response.status);
   }
 
   const data = await response.json();
   if (!data?.id || !data?.code) {
     logger.error('Plex pin response missing id or code', { data });
-    throw new Error('PLEX_UNAVAILABLE');
+    throw plexTvUnavailable('pin response missing id or code');
   }
 
   return { id: data.id, code: data.code };
@@ -127,7 +137,7 @@ export async function pollAuthPin(pinId: number, code: string): Promise<PlexPin>
       bodySnippet: snippet,
     });
     if (response.status >= 500) {
-      throw new Error('PLEX_UNAVAILABLE');
+      throw plexTvUnavailable(`pin poll answered ${response.status}`, response.status);
     }
     if (response.status === 404) {
       throw new Error('PLEX_PIN_EXPIRED');
@@ -166,7 +176,7 @@ export async function fetchPlexUser(authToken: string): Promise<PlexOAuthUser> {
 
   if (!response.ok) {
     if (response.status >= 500) {
-      throw new Error('PLEX_UNAVAILABLE');
+      throw plexTvUnavailable(`user lookup answered ${response.status}`, response.status);
     }
     throw new Error('PLEX_AUTH_INVALID');
   }

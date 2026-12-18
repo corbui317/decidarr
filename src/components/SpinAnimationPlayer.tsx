@@ -14,6 +14,9 @@ import {
 } from '@/components/animations';
 import type { SpinAnimationHandle } from '@/components/animations/SpinAnimationHandle';
 
+/** How long the landed frame (winner ring, title) stays on screen before the result card. */
+export const LANDING_HOLD_MS = 700;
+
 interface SpinAnimationPlayerProps {
   variant: ResolvedAnimationStyle;
   result: PlexItem;
@@ -32,9 +35,50 @@ export default function SpinAnimationPlayer({
   const animRef = useRef<SpinAnimationHandle>(null);
   const reducedMotion = usePrefersReducedMotion();
 
-  const handleSkip = useCallback(() => {
-    animRef.current?.skip();
+  const onCompleteRef = useRef(onComplete);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const skippedRef = useRef(false);
+  const completedRef = useRef(false);
+
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+
+  const completeNow = useCallback(() => {
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    if (completedRef.current) return;
+    completedRef.current = true;
+    onCompleteRef.current();
   }, []);
+
+  // Variants call this the moment they show their landed frame.
+  const handleLanded = useCallback(() => {
+    if (completedRef.current) return;
+    if (skippedRef.current) {
+      completeNow();
+      return;
+    }
+    if (holdTimerRef.current) return;
+    holdTimerRef.current = setTimeout(completeNow, LANDING_HOLD_MS);
+  }, [completeNow]);
+
+  useEffect(
+    () => () => {
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    },
+    []
+  );
+
+  const handleSkip = useCallback(() => {
+    skippedRef.current = true;
+    // Lands the variant synchronously; it calls handleLanded, which completes at once.
+    animRef.current?.skip();
+    // The variant may already have landed and be holding: end the hold now.
+    completeNow();
+  }, [completeNow]);
 
   useEffect(() => {
     onSkipReady?.(handleSkip);
@@ -56,7 +100,7 @@ export default function SpinAnimationPlayer({
     result,
     speed,
     reducedMotion,
-    onComplete,
+    onComplete: handleLanded,
   };
 
   return (

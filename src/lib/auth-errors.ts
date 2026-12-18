@@ -1,4 +1,5 @@
-export type AuthErrorCode =
+/** Why a Sign-in was refused (see GLOSSARY.md). */
+export type SignInFailureCode =
   | 'NO_OWNED_SERVER'
   | 'NO_SERVER_ACCESS'
   | 'NOT_APPROVED'
@@ -8,7 +9,7 @@ export type AuthErrorCode =
 
 /** Every code a sign-in request (OAuth start or poll) can fail with. */
 export type LoginErrorCode =
-  | AuthErrorCode
+  | SignInFailureCode
   | 'PLEX_PIN_EXPIRED'
   | 'RATE_LIMITED'
   | 'MISSING_OAUTH_COOKIES'
@@ -18,19 +19,22 @@ export type LoginErrorCode =
   | 'INVALID_SETUP_SECRET'
   | 'LOGIN_FAILED';
 
-export interface LoginFailure {
-  code: AuthErrorCode;
-  message: string;
-  detailedReason?: string;
-}
-
-export function createAuthError(code: AuthErrorCode, detailedReason: string): LoginFailure {
-  return {
-    code,
-    message: 'Authentication failed',
-    detailedReason,
-  };
-}
+/**
+ * The reply every sign-in route (web and mobile) sends for each Sign-in failure code. Only
+ * Plex unavailable says why; the rest stay vague so a refusal does not reveal which
+ * accounts, servers or approvals exist.
+ */
+export const SIGN_IN_ERRORS: Record<SignInFailureCode, { message: string; status: number }> = {
+  NO_OWNED_SERVER: { message: 'Authentication failed', status: 403 },
+  NO_SERVER_ACCESS: { message: 'Authentication failed', status: 403 },
+  NOT_APPROVED: { message: 'Authentication failed', status: 403 },
+  SERVER_MISCONFIGURED: { message: 'Authentication failed', status: 503 },
+  AUTH_FAILED: { message: 'Authentication failed', status: 401 },
+  PLEX_UNAVAILABLE: {
+    message: 'Plex.tv is unavailable. Login is temporarily blocked. Please try again later.',
+    status: 503,
+  },
+};
 
 export type SessionErrorCode = 'APP_NOT_CONFIGURED' | 'UNAUTHORIZED' | 'FORBIDDEN' | 'PLEX_SIGN_IN_REQUIRED';
 

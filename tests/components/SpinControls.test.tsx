@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import SpinControls from '@/components/SpinControls';
 
 vi.mock('framer-motion', () => ({
+  useReducedMotion: () => false,
   motion: {
     button: ({
       children,

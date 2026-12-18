@@ -13,7 +13,8 @@ A Plex user the Admin's server is shared with, who has signed in to Decidarr and
 _Avoid_: Member, shared user, guest, approved user
 
 **Pending Friend**:
-A Plex user who has signed in to Decidarr but has not yet been approved by the Admin.
+A Plex user the Admin's server is shared with, who tried to sign in to Decidarr but has not yet been approved by the Admin.
+Decidarr keeps nothing about a Pending Friend.
 _Avoid_: Unapproved user
 
 **Legacy data**:
@@ -23,6 +24,10 @@ _Avoid_: Single-user data, owner data
 **Session**:
 The proof that a request comes from a specific Admin or Friend, whether it arrived from the web app or the mobile app.
 _Avoid_: Auth context, login
+
+**Sign-in**:
+Proving, through a Plex account, that you are the Admin or a Friend, which ends in a new Session.
+_Avoid_: Login, authentication
 
 ## Picking
 

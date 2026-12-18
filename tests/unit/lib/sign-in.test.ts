@@ -12,7 +12,13 @@ import {
   type FakePlexServer,
 } from '../../helpers/fake-integrations';
 
-import { completePlexLogin } from '@/lib/auth-login';
+import { signIn, toAuthUser, type SignInResult } from '@/lib/sign-in';
+
+/** The signed-in User of a Sign-in that must have succeeded. */
+function signedIn(result: SignInResult) {
+  if (!result.ok) throw new Error(`Sign-in was refused: ${result.code}`);
+  return result.user;
+}
 
 const ACCOUNT = { id: 'plex-user-1', username: 'plexuser', email: 'plex@example.com', thumb: 'thumb.jpg' };
 
@@ -20,25 +26,29 @@ function fakePlexTvWith(servers: FakePlexServer[]) {
   return fakeIntegrations(fakePlexTv({ account: ACCOUNT, servers }));
 }
 
-describe('completePlexLogin', () => {
+describe('signIn', () => {
   beforeEach(async () => {
     await clearDatabase();
     clearTestCookies();
     fakePlexTvWith([{ name: 'Home', clientIdentifier: 'machine-1', owned: true, uri: TEST_PLEX_SERVER }]);
   });
 
-  it('completes first-run setup with an owned Plex server and issues a session', async () => {
-    const result = await completePlexLogin('first-run-token', {
+  it('completes first-run setup with an owned Plex server and makes the account the Admin', async () => {
+    const result = await signIn('first-run-token', {
       setupTmdbApiKey: 'tmdb-test-key-abcdefgh',
     });
 
-    expect(result.success).toBe(true);
-    expect(result.user).toMatchObject({ username: 'plexuser', isAdmin: true });
-    // The Plex server URL is an internal detail (spec #18 story 30); every login response,
-    // including the one a Friend receives, must never carry it.
-    expect(result.user).not.toHaveProperty('serverUrl');
-    expect(result.requiresSetup).toBe(false);
-    expect(getTestCookie('decidarr_session')).toBeTruthy();
+    expect(result).toMatchObject({ ok: true, setupClaimed: true });
+    // The Plex server URL is an internal detail (spec #18 story 30); the User a reply is
+    // built from, including a Friend's, must never carry it.
+    expect(toAuthUser(signedIn(result))).toEqual({
+      id: expect.any(String),
+      username: 'plexuser',
+      isAdmin: true,
+      thumb: 'thumb.jpg',
+    });
+    // Sign-in issues no Session: each caller issues its own.
+    expect(getTestCookie('decidarr_session')).toBeUndefined();
 
     const settings = await getOrCreateSettings();
     const user = await User.findOne({ plexUserId: 'plex-user-1' });
@@ -56,10 +66,9 @@ describe('completePlexLogin', () => {
       { name: 'Home', clientIdentifier: 'machine-1', owned: true, uri: 'http://169.254.169.254:32400' },
     ]);
 
-    const result = await completePlexLogin('first-run-token');
+    const result = await signIn('first-run-token');
 
-    expect(result).toMatchObject({ success: false, status: 403, code: 'SERVER_MISCONFIGURED' });
-    expect(getTestCookie('decidarr_session')).toBeUndefined();
+    expect(result).toEqual({ ok: false, code: 'SERVER_MISCONFIGURED' });
 
     const settings = await getOrCreateSettings();
     expect(settings.setupComplete).toBe(false);
@@ -68,7 +77,7 @@ describe('completePlexLogin', () => {
   });
 
   it('rolls back the Admin flag when completing setup fails after the user was already saved as Admin', async () => {
-    // Pre-create the settings document so completePlexLogin's own getOrCreateSettings() call
+    // Pre-create the settings document so signIn's own getOrCreateSettings() call
     // finds it rather than creating it, and the mocked rejection below only hits the later
     // save this test is reproducing.
     await getOrCreateSettings();
@@ -76,10 +85,9 @@ describe('completePlexLogin', () => {
     const saveSpy = vi.spyOn(Settings, 'updateOne').mockImplementation(((filter: never, update: never) =>
       'setupComplete' in filter ? Promise.reject(new Error('simulated db failure')) : updateOne(filter, update)) as never);
 
-    const result = await completePlexLogin('first-run-token');
+    const result = await signIn('first-run-token');
 
-    expect(result).toMatchObject({ success: false, status: 500, code: 'SERVER_MISCONFIGURED' });
-    expect(getTestCookie('decidarr_session')).toBeUndefined();
+    expect(result).toEqual({ ok: false, code: 'SERVER_MISCONFIGURED' });
 
     const settings = await getOrCreateSettings();
     expect(settings.setupComplete).toBe(false);
@@ -117,15 +125,19 @@ describe('completePlexLogin', () => {
       return fakePlexTv({ account: signIn?.account, servers: signIn ? [signIn.server] : [] })(request);
     });
 
-    const results = await Promise.all([completePlexLogin('token-a'), completePlexLogin('token-b')]);
+    const results = await Promise.all([signIn('token-a'), signIn('token-b')]);
 
-    expect(results.filter((r) => r.success)).toHaveLength(1);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
     const admins = await User.find({ isAdmin: true });
     expect(admins).toHaveLength(1);
     const settings = await getOrCreateSettings();
     expect(String(settings.adminUserId)).toBe(String(admins[0]._id));
     expect(settings.plexMachineId).toBe(admins[0].plexUserId === 'owner-a' ? 'machine-a' : 'machine-b');
     expect(await User.countDocuments({ isApproved: true })).toBe(1);
+    // The account that lost the race was refused and rolled back, not left as a stale Admin.
+    const loser = results.find((r) => !r.ok);
+    expect(loser).toEqual({ ok: false, code: 'SERVER_MISCONFIGURED' });
+    expect(await User.findOne({ isAdmin: false, isApproved: false })).not.toBeNull();
   });
 
   it('lets two overlapping first-run sign-ins by the same account both succeed as the Admin', async () => {
@@ -146,9 +158,9 @@ describe('completePlexLogin', () => {
       return plexTv(request);
     });
 
-    const results = await Promise.all([completePlexLogin('first-poll'), completePlexLogin('second-poll')]);
+    const results = await Promise.all([signIn('first-poll'), signIn('second-poll')]);
 
-    expect(results.map((r) => r.success)).toEqual([true, true]);
+    expect(results.map((r) => r.ok)).toEqual([true, true]);
     const user = await User.findOne({ plexUserId: ACCOUNT.id });
     expect(user).toMatchObject({ isAdmin: true, isApproved: true });
     expect(String((await getOrCreateSettings()).adminUserId)).toBe(String(user?._id));
@@ -163,11 +175,41 @@ describe('completePlexLogin', () => {
       return result;
     }) as never);
 
-    const result = await completePlexLogin('first-run-token');
+    const result = await signIn('first-run-token');
     claimSpy.mockRestore();
 
-    expect(result).toMatchObject({ success: true, user: { isAdmin: true } });
+    expect(result).toMatchObject({ ok: true, setupClaimed: true });
     expect(await User.findOne({ plexUserId: ACCOUNT.id })).toMatchObject({ isAdmin: true, isApproved: true });
+  });
+
+  it('refuses first-run setup to an account that owns no Plex server', async () => {
+    fakePlexTvWith([{ name: 'Shared', clientIdentifier: 'machine-1', owned: false, uri: TEST_PLEX_SERVER }]);
+
+    const result = await signIn('first-run-token');
+
+    expect(result).toEqual({ ok: false, code: 'NO_OWNED_SERVER' });
+    expect((await getOrCreateSettings()).setupComplete).toBe(false);
+    expect(await User.countDocuments({})).toBe(0);
+  });
+
+  it('signs the Admin back in on a configured install', async () => {
+    await signIn('first-run-token');
+
+    const result = await signIn('admin-token');
+
+    expect(result).toMatchObject({ ok: true, setupClaimed: false });
+    expect(signedIn(result)).toMatchObject({ plexUserId: 'plex-user-1', isAdmin: true, isApproved: true });
+    expect(await User.countDocuments({})).toBe(1);
+  });
+
+  it('refuses an account whose Plex share of this install\'s server is gone', async () => {
+    await seedConfiguredSettings();
+    fakePlexTvWith([{ name: 'Other', clientIdentifier: 'machine-other', owned: false, uri: TEST_PLEX_SERVER }]);
+
+    const result = await signIn('no-access-token');
+
+    expect(result).toEqual({ ok: false, code: 'NO_SERVER_ACCESS' });
+    expect(await User.countDocuments({})).toBe(0);
   });
 
   it('allows a configured, approved non-admin user to log in', async () => {
@@ -184,11 +226,10 @@ describe('completePlexLogin', () => {
     await settings.save();
     fakePlexTvWith([{ name: 'Shared Server', clientIdentifier: 'machine-1', owned: false, uri: TEST_PLEX_SERVER }]);
 
-    const result = await completePlexLogin('approved-user-token');
+    const result = await signIn('approved-user-token');
 
-    expect(result.success).toBe(true);
-    expect(result.user).toMatchObject({ username: 'plexuser', isAdmin: false });
-    expect(getTestCookie('decidarr_session')).toBeTruthy();
+    expect(result).toMatchObject({ ok: true, setupClaimed: false });
+    expect(signedIn(result)).toMatchObject({ plexUsername: 'plexuser', isAdmin: false });
 
     const user = await User.findOne({ plexUserId: 'plex-user-1' });
     expect(user?.isAdmin).toBe(false);
@@ -211,26 +252,21 @@ describe('completePlexLogin', () => {
       return Response.json([{ ...server, accessToken: undefined }]);
     });
 
-    const result = await completePlexLogin('friend-token');
+    const result = await signIn('friend-token');
 
-    expect(result).toMatchObject({ success: false, status: 403, code: 'NO_SERVER_ACCESS' });
+    expect(result).toEqual({ ok: false, code: 'NO_SERVER_ACCESS' });
     expect(await User.findOne({ plexUserId: 'plex-user-1' })).toBeNull();
-    expect(getTestCookie('decidarr_session')).toBeUndefined();
   });
 
   it('blocks configured users who have Plex access but are not approved', async () => {
     await seedConfiguredSettings();
     fakePlexTvWith([{ name: 'Shared Server', clientIdentifier: 'machine-1', owned: false, uri: TEST_PLEX_SERVER }]);
 
-    const result = await completePlexLogin('unapproved-token');
+    const result = await signIn('unapproved-token');
 
-    expect(result).toMatchObject({
-      success: false,
-      status: 403,
-      error: 'Authentication failed',
-      code: 'NOT_APPROVED',
-    });
-    expect(getTestCookie('decidarr_session')).toBeUndefined();
+    expect(result).toEqual({ ok: false, code: 'NOT_APPROVED' });
+    // Decidarr keeps nothing about a Pending Friend.
+    expect(await User.countDocuments({})).toBe(0);
   });
 
   it.each([
@@ -244,9 +280,9 @@ describe('completePlexLogin', () => {
   ])('returns a service unavailable result when plex.tv %s during sign-in', async (_case, answer) => {
     fakeIntegrations(answer as FakeHandler);
 
-    const result = await completePlexLogin('token');
+    const result = await signIn('token');
 
-    expect(result).toMatchObject({ success: false, status: 503, code: 'PLEX_UNAVAILABLE' });
+    expect(result).toEqual({ ok: false, code: 'PLEX_UNAVAILABLE' });
   });
 
   it('returns a service unavailable result when plex.tv fails during server discovery', async () => {
@@ -255,17 +291,16 @@ describe('completePlexLogin', () => {
       request.url.pathname === '/api/v2/resources' ? new Response('down', { status: 503 }) : plexTv(request)
     );
 
-    const result = await completePlexLogin('token');
+    const result = await signIn('token');
 
-    expect(result).toMatchObject({ success: false, status: 503, code: 'PLEX_UNAVAILABLE' });
-    expect(getTestCookie('decidarr_session')).toBeUndefined();
+    expect(result).toEqual({ ok: false, code: 'PLEX_UNAVAILABLE' });
   });
 
   it('rejects sign-in when plex.tv answers with a redirect', async () => {
     fakeIntegrations(() => new Response(null, { status: 302, headers: { location: 'https://evil.example/' } }));
 
-    const result = await completePlexLogin('token');
+    const result = await signIn('token');
 
-    expect(result).toMatchObject({ success: false, status: 401, code: 'AUTH_FAILED' });
+    expect(result).toEqual({ ok: false, code: 'AUTH_FAILED' });
   });
 });

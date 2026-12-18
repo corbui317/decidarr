@@ -3,7 +3,7 @@ import { route } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
 import { User } from '@/lib/models/User';
 import { PlexService } from '@/lib/services/plex';
-import { issueSessionCookie } from '@/lib/auth-login';
+import { issueSessionCookie } from '@/lib/request/session';
 import { readCookieSession } from '@/lib/auth';
 import { createLogger } from '@/lib/logger';
 

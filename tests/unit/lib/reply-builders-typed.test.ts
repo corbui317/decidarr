@@ -13,7 +13,7 @@ import type { Json } from '@/lib/request/reply';
 import type { settingsResponseBody } from '@/lib/routes/settings-response';
 import type { toSpinHistoryEntryResponse } from '@/lib/routes/spin-history-entry';
 import type { applyMutations, buildBootstrap } from '@/lib/sync/service';
-import type { LoginResult } from '@/lib/auth-login';
+import type { toAuthUser } from '@/lib/sign-in';
 import type { ClientSafeItem } from '@/lib/plex-image';
 import type { PlexService } from '@/lib/services/plex';
 import type { TMDbService } from '@/lib/services/tmdb';
@@ -31,7 +31,7 @@ describe('helpers that build replies are typed by their contracts', () => {
     expectTypeOf<ReturnType<typeof toSpinHistoryEntryResponse>>().toEqualTypeOf<Json<SpinHistoryEntryResponse>>();
     expectTypeOf<Awaited<ReturnType<typeof buildBootstrap>>>().toEqualTypeOf<SyncBootstrapResponse>();
     expectTypeOf<Awaited<ReturnType<typeof applyMutations>>>().toEqualTypeOf<SyncMutationBatchResponse>();
-    expectTypeOf<NonNullable<LoginResult['user']>>().toEqualTypeOf<AuthUser>();
+    expectTypeOf<ReturnType<typeof toAuthUser>>().toEqualTypeOf<AuthUser>();
     expectTypeOf<ReturnType<PlexService['buildPlayLinks']>>().toEqualTypeOf<PlayLinks>();
     expectTypeOf<ReturnType<TMDbService['getPopularStudios']>>().toEqualTypeOf<LibraryStudiosResponse['studios']>();
   });

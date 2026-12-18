@@ -1,7 +1,7 @@
 import type { Types } from 'mongoose';
 import { messageResponseSchema } from '@decidarr/api-contracts';
 import { route, assertSameOrigin } from '@/lib/request/route';
-import { clearSessionCookie } from '@/lib/auth-login';
+import { clearSessionCookie } from '@/lib/request/session';
 import { invalidateAccessibleLibraryCache, readCookieSession } from '@/lib/auth';
 import { extractBearerToken } from '@/lib/mobile-auth/context';
 import { verifyAccessToken } from '@/lib/mobile-auth/tokens';
