@@ -32,7 +32,7 @@ export default class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-decidarr-dark p-4">
+        <div className="min-h-dvh flex items-center justify-center bg-decidarr-dark px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
           <div className="max-w-md w-full bg-decidarr-secondary rounded-xl p-6 text-center">
             <div className="text-5xl mb-4">😵</div>
             <h2 className="text-xl font-bold text-white mb-2">Something went wrong</h2>

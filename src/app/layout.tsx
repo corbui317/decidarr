@@ -33,7 +33,10 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#E5A00D',
+  // The on-screen keyboard shrinks the layout viewport on Android Chrome, so dvh and bottom-pinned UI follow it.
+  interactiveWidget: 'resizes-content',
+  // Matches the header (--decidarr-secondary) of the default theme; ThemeContext keeps it in step with the active theme.
+  themeColor: '#1a1a2e',
 };
 
 export default function RootLayout({
