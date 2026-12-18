@@ -71,7 +71,8 @@ export const RouletteAnimation = forwardRef<SpinAnimationHandle, RouletteAnimati
       const start = performance.now();
 
       const tick = (now: number) => {
-        const t = Math.min((now - start) / durationMs, 1);
+        // rAF timestamps can precede performance.now() taken just before scheduling the first frame.
+        const t = Math.min(Math.max((now - start) / durationMs, 0), 1);
         const eased = 1 - Math.pow(1 - t, 3);
         setRotation(targetRotation * eased);
         if (t < 1) {
