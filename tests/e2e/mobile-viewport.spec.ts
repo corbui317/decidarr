@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, devices } from '@playwright/test';
 import { resetE2eDatabase, completeSetupWizard } from './helpers/e2e-test-helpers';
 
 const MOBILE_VIEWPORTS = [
@@ -77,5 +77,88 @@ test.describe('PWA shell', () => {
       return Boolean(registration);
     });
     expect(swRegistered || swRegisteredAfterWait).toBe(true);
+  });
+});
+
+const { defaultBrowserType: _browser, ...IPHONE_14 } = devices['iPhone 14'];
+
+test.describe('Native feel on a touch phone', () => {
+  test.use({ ...IPHONE_14 });
+
+  test.beforeEach(async ({ page, request }) => {
+    await resetE2eDatabase(request);
+    await page.goto('/');
+  });
+
+  test('platform layer: viewport, theme colour, tap highlight, hover gating, overscroll', async ({ page }) => {
+    await expect(page.getByRole('button', { name: /Get Started/i })).toBeVisible({ timeout: 15000 });
+    const viewport = await page.locator('meta[name="viewport"]').getAttribute('content');
+    expect(viewport).toContain('viewport-fit=cover');
+    expect(viewport).not.toMatch(/user-scalable|maximum-scale/);
+
+    const state = await page.evaluate(() => {
+      const button = document.querySelector('button')!;
+      const style = getComputedStyle(button);
+      let ungatedHover = 0;
+      const walk = (rules: CSSRuleList, gated: boolean) => {
+        for (const rule of Array.from(rules)) {
+          if (rule instanceof CSSMediaRule) walk(rule.cssRules, gated || /hover:\s*hover/.test(rule.conditionText));
+          else if (rule instanceof CSSStyleRule && rule.selectorText.includes(':hover') && !gated && !rule.selectorText.includes('::-webkit-scrollbar')) ungatedHover++;
+        }
+      };
+      for (const sheet of Array.from(document.styleSheets)) walk(sheet.cssRules, false);
+      return {
+        tapHighlight: (style as unknown as { webkitTapHighlightColor: string }).webkitTapHighlightColor,
+        userSelect: style.userSelect,
+        touchAction: style.touchAction,
+        overscroll: getComputedStyle(document.documentElement).overscrollBehaviorY,
+        themeColor: document.querySelector('meta[name="theme-color"]')?.getAttribute('content'),
+        ungatedHover,
+      };
+    });
+    expect(state.tapHighlight).toBe('rgba(0, 0, 0, 0)');
+    expect(state.userSelect).toBe('none');
+    expect(state.touchAction).toBe('manipulation');
+    expect(state.overscroll).toBe('none');
+    expect(state.themeColor).toBe('#1a1a2e');
+    expect(state.ungatedHover, 'every :hover rule sits inside @media (hover: hover)').toBe(0);
+  });
+
+  test('inputs are at least 16px so iOS does not zoom on focus', async ({ page }) => {
+    await page.getByRole('button', { name: /Get Started/i }).click();
+    await expect(page.locator('#setup-secret')).toBeVisible();
+    const size = await page.locator('#setup-secret').evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(size).toBeGreaterThanOrEqual(16);
+  });
+
+  test('settings dialog locks page scroll and fits the dynamic viewport', async ({ page }) => {
+    test.setTimeout(60000);
+    await completeSetupWizard(page);
+    await expect(page.getByRole('button', { name: 'Spin for a random pick' })).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden');
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    await page.mouse.move(4, 4);
+    await page.mouse.wheel(0, 500);
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+    const box = await dialog.boundingBox();
+    expect(box!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    await page.getByRole('button', { name: 'Close settings' }).click();
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe('hidden');
+  });
+
+  test('every settings tab stays reachable on a narrow phone', async ({ page }) => {
+    test.setTimeout(60000);
+    await completeSetupWizard(page);
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const tab = page.getByRole('tab', { name: 'Users' });
+    await tab.scrollIntoViewIfNeeded();
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    const box = await tab.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
   });
 });

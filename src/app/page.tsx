@@ -27,7 +27,7 @@ export default function Home() {
   // Show full-page loading while checking initial state
   if (appLoading || authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-decidarr-dark">
+      <div className="min-h-dvh flex items-center justify-center bg-decidarr-dark">
         <LoadingSpinner size="lg" />
       </div>
     );
@@ -65,7 +65,7 @@ export default function Home() {
 
   // Configured and authenticated — spinner while redirect fires
   return (
-    <div className="min-h-screen flex items-center justify-center bg-decidarr-dark">
+    <div className="min-h-dvh flex items-center justify-center bg-decidarr-dark">
       <LoadingSpinner size="lg" />
     </div>
   );

@@ -68,7 +68,7 @@ export default function LoginScreen({ onLoginSuccess, onReconfigure }: LoginScre
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-decidarr-dark p-4">
+    <div className="min-h-dvh flex items-center justify-center bg-decidarr-dark px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
       <div className="w-full max-w-md">
         <div className="bg-decidarr-secondary rounded-2xl shadow-2xl border border-decidarr-border p-8 text-center">
           <div className="text-6xl mb-4">🎰</div>

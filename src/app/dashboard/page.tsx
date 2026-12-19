@@ -193,7 +193,7 @@ export default function Dashboard() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-decidarr-dark">
+      <div className="min-h-dvh flex items-center justify-center bg-decidarr-dark">
         <LoadingSpinner size="lg" />
       </div>
     );
@@ -204,9 +204,9 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-decidarr-dark">
+    <div className="min-h-dvh bg-decidarr-dark">
       <Header />
-      <div className="min-h-screen pb-8 pb-safe">
+      <div className="min-h-dvh pb-[calc(2rem+env(safe-area-inset-bottom,0px))]">
         <div className="max-w-7xl mx-auto px-4 py-4 sm:py-6">
           {/* DOM order is the mobile order: setup, then the spin area, then history. On a phone the
               spin area sits right under the filters, so the history list growing never pushes it. */}
@@ -293,7 +293,7 @@ export default function Dashboard() {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }}
-                    className="flex flex-col items-center justify-center min-h-[min(500px,70vh)]"
+                    className="flex flex-col items-center justify-center min-h-[min(500px,70dvh)]"
                   >
                     <SpinAnimationPlayer
                       variant={activeVariant}
@@ -308,7 +308,7 @@ export default function Dashboard() {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }}
-                    className="flex flex-col items-center justify-center min-h-[min(500px,70vh)]"
+                    className="flex flex-col items-center justify-center min-h-[min(500px,70dvh)]"
                   >
                     <SpinControls
                       onSpin={handleSpin}

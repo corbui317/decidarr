@@ -131,7 +131,7 @@ export default function OverseerrIntegration({
       </div>
 
       <div>
-        <label htmlFor="overseerr-filter" className="flex items-center gap-2 cursor-pointer">
+        <label htmlFor="overseerr-filter" className="flex items-center gap-2 min-h-[44px] cursor-pointer">
           <input
             id="overseerr-filter"
             type="checkbox"
@@ -164,7 +164,7 @@ export default function OverseerrIntegration({
           type="button"
           onClick={handleTestOverseerr}
           disabled={saving || !overseerrUrl.trim() || !overseerrApiKey.trim()}
-          className="flex-1 bg-decidarr-surface text-decidarr-text font-medium py-2 px-4 rounded-lg border border-decidarr-border hover:border-decidarr-primary transition-colors disabled:opacity-50"
+          className="flex-1 bg-decidarr-surface text-decidarr-text font-medium py-2 px-4 min-h-[44px] rounded-lg border border-decidarr-border hover:border-decidarr-primary transition-colors disabled:opacity-50"
         >
           {saving ? 'Testing...' : 'Test Connection'}
         </button>
@@ -172,7 +172,7 @@ export default function OverseerrIntegration({
           type="button"
           onClick={handleSaveOverseerr}
           disabled={saving || !overseerrUrl.trim() || !overseerrApiKey.trim()}
-          className="flex-1 bg-decidarr-primary text-black font-medium py-2 px-4 rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
+          className="flex-1 bg-decidarr-primary text-black font-medium py-2 px-4 min-h-[44px] rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
         >
           {saving ? 'Saving...' : 'Save'}
         </button>

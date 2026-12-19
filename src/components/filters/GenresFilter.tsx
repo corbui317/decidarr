@@ -28,7 +28,7 @@ export default function GenresFilter({
             type="button"
             onClick={() => onToggleGenre(genre)}
             aria-pressed={selectedGenres.includes(genre)}
-            className={`px-3 py-1 rounded-full text-sm transition ${
+            className={`hit-slop px-3 py-1 rounded-full text-sm transition ${
               selectedGenres.includes(genre)
                 ? 'bg-decidarr-primary text-decidarr-dark'
                 : 'bg-decidarr-dark text-gray-300 hover:text-white'

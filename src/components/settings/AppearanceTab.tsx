@@ -239,7 +239,7 @@ export default function AppearanceTab() {
       <div className="border-t border-decidarr-border pt-6 space-y-4">
         <h3 className="text-sm font-semibold text-decidarr-text">Spin History</h3>
 
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="flex items-center gap-2 min-h-[44px] cursor-pointer">
           <input
             type="checkbox"
             checked={spinHistoryEnabled}
@@ -269,7 +269,7 @@ export default function AppearanceTab() {
           </p>
         </div>
 
-        <label className="flex items-center gap-2 cursor-pointer">
+        <label className="flex items-center gap-2 min-h-[44px] cursor-pointer">
           <input
             type="checkbox"
             checked={spinHistoryStoreSnapshots}
@@ -309,7 +309,7 @@ export default function AppearanceTab() {
           <button
             type="button"
             onClick={() => setShowClearConfirm(true)}
-            className="w-full bg-decidarr-surface text-red-400 font-medium py-2 px-4 rounded-lg border border-decidarr-border hover:border-red-500/50 transition-colors"
+            className="w-full bg-decidarr-surface text-red-400 font-medium py-2 px-4 rounded-lg border border-decidarr-border hover:border-red-500/50 transition-colors min-h-[44px]"
           >
             Clear All Spin History
           </button>
@@ -359,7 +359,7 @@ export default function AppearanceTab() {
         onClick={handleSave}
         disabled={saving}
         aria-busy={saving}
-        className="w-full bg-decidarr-primary text-black font-medium py-2 px-4 rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        className="w-full bg-decidarr-primary text-black font-medium py-2 px-4 min-h-[44px] rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
         {saving ? (
           <>

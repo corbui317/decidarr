@@ -43,10 +43,14 @@ export default function PlexStep({
         <input
           id="setup-secret"
           type="password"
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           value={setupSecret}
           onChange={(e) => onSetupSecretChange(e.target.value)}
           placeholder="Optional for local development"
-          className="w-full bg-decidarr-dark border border-gray-600 rounded-lg px-3 py-2 text-white text-sm"
+          className="w-full bg-decidarr-dark border border-gray-600 rounded-lg px-3 py-3 text-white text-base"
         />
       </div>
 

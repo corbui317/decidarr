@@ -137,7 +137,7 @@ export default function LibrarySelector({
       <div className="flex gap-2 mb-4">
         <button
           onClick={() => onMediaTypeChange('movie')}
-          className={`flex-1 py-2 px-4 rounded-lg font-medium transition-all ${
+          className={`flex-1 min-h-[44px] py-2 px-4 rounded-lg font-medium transition-all ${
             mediaType === 'movie'
               ? 'bg-decidarr-primary text-decidarr-dark'
               : 'bg-decidarr-dark text-gray-400 hover:text-white'
@@ -147,7 +147,7 @@ export default function LibrarySelector({
         </button>
         <button
           onClick={() => onMediaTypeChange('show')}
-          className={`flex-1 py-2 px-4 rounded-lg font-medium transition-all ${
+          className={`flex-1 min-h-[44px] py-2 px-4 rounded-lg font-medium transition-all ${
             mediaType === 'show'
               ? 'bg-decidarr-primary text-decidarr-dark'
               : 'bg-decidarr-dark text-gray-400 hover:text-white'
@@ -182,7 +182,7 @@ export default function LibrarySelector({
                 <button
                   type="button"
                   onClick={() => handleToggle(section.id)}
-                  className="flex flex-1 items-center gap-3 min-w-0 text-left"
+                  className="flex flex-1 items-center gap-3 min-w-0 self-stretch -my-3 -ml-3 py-3 pl-3 min-h-[44px] text-left"
                   aria-pressed={isSelected}
                 >
                   <span className="text-2xl flex-shrink-0">{section.type === 'movie' ? '🎬' : '📺'}</span>
@@ -194,7 +194,7 @@ export default function LibrarySelector({
                       type="button"
                       onClick={(e) => handleRefresh(e, section.id)}
                       disabled={isSyncing}
-                      className="p-1.5 rounded-lg text-gray-400 hover:text-decidarr-primary hover:bg-decidarr-dark/50 transition-colors disabled:opacity-50"
+                      className="hit-slop p-1.5 rounded-lg text-gray-400 hover:text-decidarr-primary hover:bg-decidarr-dark/50 transition-colors disabled:opacity-50"
                       title="Refresh library"
                       aria-label={`Refresh ${section.title}`}
                     >

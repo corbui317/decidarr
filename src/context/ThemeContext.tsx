@@ -27,6 +27,13 @@ const STORAGE_KEY = 'decidarr-theme';
 function applyTheme(theme: AppTheme) {
   if (typeof document !== 'undefined') {
     document.documentElement.setAttribute('data-theme', theme);
+    // Browser chrome and the standalone status bar follow the header colour of the active theme.
+    const headerColor = getComputedStyle(document.documentElement)
+      .getPropertyValue('--decidarr-secondary')
+      .trim();
+    if (headerColor) {
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', headerColor);
+    }
   }
 }
 
