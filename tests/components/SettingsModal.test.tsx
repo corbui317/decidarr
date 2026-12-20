@@ -25,7 +25,7 @@ describe('SettingsModal focus', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('returns focus to the button that opened it when Escape closes it', () => {
+  it('returns focus to the button that opened it when Escape closes it', async () => {
     render(<Harness />);
     const opener = screen.getByRole('button', { name: 'Open settings' });
     opener.focus();
@@ -39,7 +39,11 @@ describe('SettingsModal focus', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
 
-    expect(screen.queryByRole('dialog')).toBeNull();
+    // Focus returns right away; the dialog itself stays mounted for its short exit animation.
     expect(document.activeElement).toBe(opener);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

@@ -159,7 +159,7 @@ export default function AppearanceTab() {
                 type="button"
                 onClick={() => setSelectedTheme(themeKey)}
                 aria-pressed={selectedTheme === themeKey}
-                className={`text-left rounded-xl p-3 border-2 transition-all focus:outline-none focus:ring-2 focus:ring-decidarr-primary ${
+                className={`text-left rounded-xl p-3 border-2 transition-colors focus:outline-none focus:ring-2 focus:ring-decidarr-primary ${
                   selectedTheme === themeKey
                     ? 'border-decidarr-primary shadow-lg'
                     : 'border-decidarr-border hover:border-decidarr-primary/50'
