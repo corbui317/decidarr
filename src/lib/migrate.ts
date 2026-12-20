@@ -29,8 +29,7 @@ import { dropTautulliAttribution } from './user-data';
 import { createLogger } from './logger';
 import { assertTestOnly } from './test-only';
 import { IntegrationError } from './integrations/client';
-import { fetchPlexServers } from './services/plex-oauth';
-import { readPlexServerIdentity } from './services/plex';
+import { fetchServerToken, learnInstallIdentity, serverTokenFields } from './plex-server-access';
 
 const logger = createLogger('Migration');
 
@@ -324,18 +323,6 @@ function readLegacyAccountToken(user: IUser): string | null {
   }
 }
 
-/** Installs set up by hand before OAuth may not know their server's identity; the exchange needs it. */
-async function ensurePlexMachineId(settings: ISettings, users: IUser[]): Promise<void> {
-  if (settings.plexMachineId || !settings.plexServerUrl) return;
-  const adminToken = users.filter((user) => user.isAdmin).map(readLegacyAccountToken).find(Boolean);
-  if (!adminToken) return;
-  // A refusal here only means the identity stays unknown until a later start.
-  const machineId = await readPlexServerIdentity(settings.plexServerUrl);
-  if (!machineId) return;
-  await Settings.updateOne({ _id: SETTINGS_ID, plexMachineId: { $exists: false } }, { $set: { plexMachineId: machineId } });
-  settings.plexMachineId = (await Settings.findById(SETTINGS_ID, { plexMachineId: 1 }).lean())?.plexMachineId;
-}
-
 /**
  * Exchanges every stored plex.tv account token (written before ADR 0002) for that user's
  * access token to this install's server, keeps the Admin's account token, and drops a
@@ -350,7 +337,7 @@ async function exchangeAccountTokens(settings: ISettings): Promise<void> {
   const users = await User.find({ plexToken: { $exists: true, $nin: [null, ''] } });
   if (users.length === 0) return;
 
-  await ensurePlexMachineId(settings, users);
+  if (users.some((user) => user.isAdmin && readLegacyAccountToken(user))) await learnInstallIdentity(settings);
   if (!settings.plexMachineId) {
     logger.warn("Plex server identity unknown; stored Plex tokens are kept and exchanged at a later start");
     return;
@@ -369,8 +356,7 @@ async function exchangeAccountTokens(settings: ISettings): Promise<void> {
 
     let serverToken: string | null;
     try {
-      const servers = await fetchPlexServers(accountToken);
-      serverToken = servers.find((server) => server.clientIdentifier === settings.plexMachineId)?.accessToken ?? null;
+      serverToken = await fetchServerToken(accountToken, settings.plexMachineId);
     } catch (err) {
       if (!(err instanceof IntegrationError && err.status === 401)) {
         // Anything short of plex.tv refusing the token (unreachable, rate-limited, timed out, unreadable)
@@ -382,12 +368,12 @@ async function exchangeAccountTokens(settings: ISettings): Promise<void> {
       serverToken = null;
     }
 
-    const set: Record<string, string> = {};
-    if (serverToken) {
-      set.plexServerToken = encryptSecret(serverToken, userTokenLocation(user, 'plexServerToken'));
-      set.plexServerMachineId = settings.plexMachineId;
-    }
-    if (user.isAdmin) set.plexAccountToken = encryptSecret(accountToken, userTokenLocation(user, 'plexAccountToken'));
+    const keptAccountToken = user.isAdmin ? accountToken : null;
+    const set = serverToken
+      ? serverTokenFields(user, { serverToken, accountToken: keptAccountToken, machineId: settings.plexMachineId })
+      : keptAccountToken
+        ? { plexAccountToken: encryptSecret(keptAccountToken, userTokenLocation(user, 'plexAccountToken')) }
+        : {};
     const result = await User.updateOne(
       { _id: user._id, plexToken: stored },
       { $unset: { plexToken: 1 }, ...(Object.keys(set).length > 0 ? { $set: set } : {}) }

@@ -5,7 +5,7 @@ import { createLogger } from '@/lib/logger';
 import { assertSafeServiceUrl } from '@/lib/security/service-url';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { settingsResponseBody } from '@/lib/routes/settings-response';
-import { setPlexServer } from '@/lib/plex-server-move';
+import { setPlexServer } from '@/lib/plex-server-access';
 import {
   APP_THEMES,
   ANIMATION_STYLES,
