@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { EASE_OUT } from '@/lib/motion';
 import { libraryApi, selectionApi, PlexCollection } from '@/lib/api';
 import { Filters, DataStats } from '@decidarr/api-contracts';
 import PoolCountDisplay from './filters/PoolCountDisplay';
@@ -242,11 +244,20 @@ export default function FilterPanel({
             </span>
           )}
         </div>
-        <span className={`transition-transform ${isOpen ? 'rotate-180' : ''}`}>▼</span>
+        <span className={`transition-transform duration-200 ease-out-strong ${isOpen ? 'rotate-180' : ''}`}>▼</span>
       </button>
 
-      {isOpen && (
-        <div id="filter-panel-content" className="p-4 pt-0 space-y-4">
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            id="filter-panel-content"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: EASE_OUT }}
+            className="overflow-hidden"
+          >
+        <div className="p-4 pt-0 space-y-4">
           {overseerrWarning && (
             <div
               role="status"
@@ -341,7 +352,9 @@ export default function FilterPanel({
             </button>
           )}
         </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
