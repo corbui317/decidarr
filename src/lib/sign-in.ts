@@ -2,7 +2,7 @@ import type { Types } from 'mongoose';
 import type { AuthUser } from '@decidarr/api-contracts';
 import { getOrCreateSettings, Settings, SETTINGS_ID } from './models/Settings';
 import { User, type IUser } from './models/User';
-import { readPlexServerIdentity } from './services/plex';
+import { findInstallServer, learnInstallIdentity } from './plex-server-access';
 import {
   fetchPlexServers,
   fetchPlexUser,
@@ -91,15 +91,7 @@ export async function signIn(
     isAdmin = true;
     isApproved = true;
   } else {
-    if (!settings.plexMachineId && settings.plexServerUrl) {
-      // Installs set up by hand before OAuth may not know their server's identity yet. Plex
-      // answers /identity without a token; a refusal leaves it unknown and sign-in is refused.
-      const machineId = await readPlexServerIdentity(settings.plexServerUrl);
-      if (machineId) {
-        settings.plexMachineId = machineId;
-        await settings.save();
-      }
-    }
+    await learnInstallIdentity(settings);
 
     const adminUser = settings.adminUserId ? await User.findById(settings.adminUserId) : null;
     if (adminUser && servers.some((s) => s.owned && s.clientIdentifier === settings.plexMachineId)) {
@@ -131,9 +123,7 @@ export async function signIn(
   }
 
   // Server picking: setup takes the first owned server; after setup, this install's server.
-  const installServer = settings.setupComplete
-    ? servers.find((s) => s.clientIdentifier === settings.plexMachineId)
-    : candidateServer;
+  const installServer = settings.setupComplete ? findInstallServer(servers, settings.plexMachineId) : candidateServer;
   const serverToken = installServer?.accessToken;
   if (!installServer || !serverToken) {
     return refuse(
