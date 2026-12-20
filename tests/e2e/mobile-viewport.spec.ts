@@ -48,6 +48,8 @@ for (const viewport of MOBILE_VIEWPORTS) {
     test('settings modal opens and fits viewport', async ({ page }) => {
       await page.getByRole('button', { name: 'Settings' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
+      // Measure after the entrance scale has settled, not mid-animation.
+      await expect(page.getByRole('dialog')).toHaveCSS('transform', 'none');
       await assertNoHorizontalOverflow(page);
       await assertMinTouchTarget(page, 'button[aria-label="Close settings"]', 'Close settings');
     });
