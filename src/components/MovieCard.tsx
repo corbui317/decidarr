@@ -261,7 +261,7 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
                     onClick={handlePlayButtonClick}
                     className="touch-target w-12 rounded-l-full flex items-center justify-center
                               bg-decidarr-primary text-white hover:bg-decidarr-accent
-                              transition-colors shadow-lg"
+                              transition-all shadow-lg"
                     title={`Play on ${PLAY_DEVICES.find(d => d.id === selectedDevice)?.name}`}
                     aria-label="Play"
                   >
@@ -275,7 +275,7 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
                     aria-expanded={showDevicePicker}
                     className="touch-target w-11 rounded-r-full flex items-center justify-center
                               bg-decidarr-primary text-white hover:bg-decidarr-accent
-                              transition-colors shadow-lg border-l border-black/20"
+                              transition-all shadow-lg border-l border-black/20"
                     title="Choose device"
                     aria-label="Choose playback device"
                   >
@@ -341,7 +341,7 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
                 disabled={updating}
                 aria-label={watched ? 'Mark as unwatched' : 'Mark as watched'}
                 className={`touch-target w-12 h-12 rounded-full flex items-center justify-center
-                          transition-colors ${
+                          transition-all ${
                             watched
                               ? 'bg-decidarr-success text-white'
                               : 'bg-decidarr-dark text-gray-400 hover:text-white'

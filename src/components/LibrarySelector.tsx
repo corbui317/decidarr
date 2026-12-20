@@ -137,7 +137,7 @@ export default function LibrarySelector({
       <div className="flex gap-2 mb-4">
         <button
           onClick={() => onMediaTypeChange('movie')}
-          className={`flex-1 min-h-[44px] py-2 px-4 rounded-lg font-medium transition-colors ${
+          className={`flex-1 min-h-[44px] py-2 px-4 rounded-lg font-medium transition-all ${
             mediaType === 'movie'
               ? 'bg-decidarr-primary text-decidarr-dark'
               : 'bg-decidarr-dark text-gray-400 hover:text-white'
@@ -147,7 +147,7 @@ export default function LibrarySelector({
         </button>
         <button
           onClick={() => onMediaTypeChange('show')}
-          className={`flex-1 min-h-[44px] py-2 px-4 rounded-lg font-medium transition-colors ${
+          className={`flex-1 min-h-[44px] py-2 px-4 rounded-lg font-medium transition-all ${
             mediaType === 'show'
               ? 'bg-decidarr-primary text-decidarr-dark'
               : 'bg-decidarr-dark text-gray-400 hover:text-white'
@@ -173,7 +173,7 @@ export default function LibrarySelector({
                 key={section.id}
                 role="group"
                 aria-label={section.title}
-                className={`w-full flex items-center justify-between p-3 rounded-lg transition-colors ${
+                className={`w-full flex items-center justify-between p-3 rounded-lg transition-all ${
                   isSelected
                     ? 'bg-decidarr-primary/20 border-2 border-decidarr-primary'
                     : 'bg-decidarr-dark border-2 border-transparent hover:border-gray-700'
