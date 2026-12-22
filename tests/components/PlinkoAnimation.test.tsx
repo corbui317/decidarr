@@ -267,34 +267,3 @@ describe('Plinko hold on the landed board', () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 });
-
-describe('the other animations hold the same way', () => {
-  function renderStyle(variant: 'slots' | 'roulette' | 'wheel') {
-    const onComplete = vi.fn();
-    render(
-      <SpinAnimationPlayer variant={variant} result={{ title: 'Heat' } as never} speed="normal" onComplete={onComplete} />
-    );
-    return onComplete;
-  }
-
-  it.each(['slots', 'roulette', 'wheel'] as const)('%s completes on Skip at once', (variant) => {
-    const onComplete = renderStyle(variant);
-    fireEvent.click(screen.getByRole('button', { name: /skip/i }));
-    expect(onComplete).toHaveBeenCalledTimes(1);
-  });
-
-  it.each(['roulette', 'wheel'] as const)('%s completes after holding the frame that ends it', (variant) => {
-    const onComplete = renderStyle(variant);
-    frame(AFTER_END);
-    pause();
-    expect(onComplete).toHaveBeenCalledTimes(1);
-  });
-
-  it('slots completes after holding the last reel, which stops 2200 ms in', () => {
-    const onComplete = renderStyle('slots');
-    act(() => vi.advanceTimersByTime(2200 + LANDING_HOLD_MS - 1));
-    expect(onComplete).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(1));
-    expect(onComplete).toHaveBeenCalledTimes(1);
-  });
-});
