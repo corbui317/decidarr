@@ -2,7 +2,7 @@ import { adminUsersListResponseSchema, type PlexFriendUser } from '@decidarr/api
 import { route } from '@/lib/request/route';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { User } from '@/lib/models/User';
-import { fetchPlexFriends } from '@/lib/services/plex-oauth';
+import { fetchPlexFriends, isPlexUnavailable } from '@/lib/services/plex-oauth';
 import { createLogger } from '@/lib/logger';
 
 // Reads the session and database on every request; never prerender at build time.
@@ -19,13 +19,25 @@ async function readAdminAccountToken(userId: unknown): Promise<string | null> {
   }
 }
 
+/** The Admin's Friends as plex.tv lists them, or why they could not be loaded. */
+async function loadFriends(adminId: unknown) {
+  const accountToken = await readAdminAccountToken(adminId);
+  if (!accountToken) {
+    logger.warn('No readable Plex account token for the Admin; listing known people only');
+    return { friends: [], problem: 'sign_in' as const };
+  }
+  try {
+    return { friends: await fetchPlexFriends(accountToken), problem: undefined };
+  } catch (err) {
+    logger.warn('Failed to fetch Plex friends', { error: (err as Error).message });
+    // Anything but an outage is plex.tv refusing this token, which only a new sign-in fixes.
+    return { friends: [], problem: isPlexUnavailable(err) ? ('unreachable' as const) : ('sign_in' as const) };
+  }
+}
+
 export const GET = route({ access: 'admin', response: adminUsersListResponseSchema }, async ({ session, reply }) => {
   const settings = await getOrCreateSettings();
-  const accountToken = await readAdminAccountToken(session.userId);
-  if (!accountToken) {
-    logger.warn('No readable Plex account token for the Admin; listing local users only');
-  }
-  const friends = accountToken ? await fetchPlexFriends(accountToken) : [];
+  const { friends, problem } = await loadFriends(session.userId);
   const dbUsers = await User.find({ isAdmin: false }).lean();
   const approvedSet = new Set(settings.approvedPlexUserIds || []);
 
@@ -35,7 +47,6 @@ export const GET = route({ access: 'admin', response: adminUsersListResponseSche
       id: f.id,
       username: f.username,
       thumb: f.thumb,
-      hasServerAccess: true,
       isApproved: approvedSet.has(f.id),
     });
   }
@@ -46,9 +57,18 @@ export const GET = route({ access: 'admin', response: adminUsersListResponseSche
         id: u.plexUserId,
         username: u.plexUsername || u.plexUserId,
         thumb: u.plexThumb,
-        hasServerAccess: true,
         isApproved: u.isApproved || approvedSet.has(u.plexUserId),
       });
+    }
+  }
+
+  // Someone approved who never signed in is known only by id; without Plex's list, show that
+  // so their access can still be revoked.
+  if (problem) {
+    for (const id of approvedSet) {
+      if (!friendMap.has(id)) {
+        friendMap.set(id, { id, username: `Plex user ${id}`, isApproved: true });
+      }
     }
   }
 
@@ -57,5 +77,5 @@ export const GET = route({ access: 'admin', response: adminUsersListResponseSche
   );
 
   logger.debug('Listed users', { count: users.length });
-  return reply({ users });
+  return reply({ users, friendsProblem: problem });
 });

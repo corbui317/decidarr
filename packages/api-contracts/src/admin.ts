@@ -10,12 +10,15 @@ export const plexFriendUserSchema = z.object({
   id: z.string(),
   username: z.string(),
   thumb: z.string().optional(),
-  hasServerAccess: z.boolean(),
   isApproved: z.boolean(),
 });
 export type PlexFriendUser = z.infer<typeof plexFriendUserSchema>;
 
-export const adminUsersListResponseSchema = z.object({ users: z.array(plexFriendUserSchema) });
+export const adminUsersListResponseSchema = z.object({
+  users: z.array(plexFriendUserSchema),
+  /** Present when the Friends could not be loaded from Plex, so `users` holds only people Decidarr knows. */
+  friendsProblem: z.enum(['unreachable', 'sign_in']).optional(),
+});
 export type AdminUsersListResponse = z.infer<typeof adminUsersListResponseSchema>;
 
 export const adminUserApprovalResponseSchema = z.object({

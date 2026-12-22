@@ -1,17 +1,20 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import type { AdminUsersListResponse } from '@decidarr/api-contracts';
 import { PlexFriendUser, adminUsersApi } from '@/lib/api';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import { useAuth } from '@/context/AuthContext';
 
 export default function AdminTab() {
-  const { isAdmin } = useAuth();
+  const { isAdmin, logout } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [plexFriends, setPlexFriends] = useState<PlexFriendUser[]>([]);
+
+  const [friendsProblem, setFriendsProblem] = useState<AdminUsersListResponse['friendsProblem']>();
 
   useEffect(() => {
     const loadData = async () => {
@@ -25,8 +28,8 @@ export default function AdminTab() {
       setError(null);
       try {
         const response = await adminUsersApi.list();
-        const friends = response.users;
-        setPlexFriends(friends);
+        setPlexFriends(response.users);
+        setFriendsProblem(response.friendsProblem);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to load Plex friends';
         setError(message);
@@ -98,8 +101,24 @@ export default function AdminTab() {
         Grant Plex friends access to Decidarr. They must already have access to your Plex server.
       </p>
 
+      {friendsProblem && (
+        <div role="status" className="bg-amber-500/10 border border-amber-500/50 rounded-lg p-3 text-amber-400 text-sm">
+          {friendsProblem === 'sign_in' ? (
+            <>
+              Your Friends could not be loaded because your Plex sign-in has stopped working. Only people
+              Decidarr already knows are listed.
+              <button onClick={logout} className="touch-target block font-medium underline">
+                Sign in again
+              </button>
+            </>
+          ) : (
+            'Could not reach Plex to load your Friends. Only people Decidarr already knows are listed. Try again later.'
+          )}
+        </div>
+      )}
+
       {plexFriends.length === 0 ? (
-        <p className="text-decidarr-text-muted text-sm">No Plex friends found.</p>
+        !friendsProblem && <p className="text-decidarr-text-muted text-sm">No Plex friends found.</p>
       ) : (
         <ul className="space-y-2">
           {plexFriends.map((friend) => (
@@ -109,9 +128,6 @@ export default function AdminTab() {
             >
               <div>
                 <p className="text-decidarr-text font-medium">{friend.username}</p>
-                <p className="text-decidarr-text-muted text-xs">
-                  {friend.hasServerAccess ? 'Has server access' : 'No server access'}
-                </p>
               </div>
               <label className="flex items-center gap-2 min-h-[44px] cursor-pointer">
                 <span className="text-sm text-decidarr-text-muted">Access</span>
