@@ -8,7 +8,8 @@ services:
     environment:
       - NODE_ENV=production
       - MONGODB_URI=mongodb://mongo:27017/decidarr
-      - SECURE_COOKIES=true
+      - SECURE_COOKIES=${SECURE_COOKIES:-true}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
       - DECIDARR_SECRET=${DECIDARR_SECRET}
       - DECIDARR_SETUP_SECRET=${DECIDARR_SETUP_SECRET}
       - DECIDARR_ALLOW_PRIVATE_URLS=${DECIDARR_ALLOW_PRIVATE_URLS:-false}

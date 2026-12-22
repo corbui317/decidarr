@@ -106,6 +106,10 @@ Updating to a version with this check drops any already-stored play it cannot ve
 | `APP_URL` | _(none)_ | Public origin users open Decidarr at (for example `https://decidarr.example.com`). After Plex sign-in, Plex sends the browser back only to this origin; without it, sign-in still works but the Plex window does not return to Decidarr on its own. |
 | `TRUST_PROXY` | false | Set to `true` only behind a reverse proxy that sets `X-Forwarded-For` or `X-Real-IP`, so sign-in rate limits are counted per client address. A direct request's own `X-Forwarded-For`/`X-Real-IP` headers are always ignored otherwise, since it could set them to anything; OAuth polling is still counted per sign-in attempt (its PIN), but a start request has no other identity to count by, so it only has a server-wide ceiling as a backstop. Without `TRUST_PROXY`, that ceiling is shared by every source, so one source sending enough requests can use it up and block new sign-ins (and wrong setup-secret guesses) for everyone until the window ends; an already signed-in user is never signed out or blocked by this, since session-checking routes carry no rate limit at all. |
 
+**Updating an existing Docker install**: check `SECURE_COOKIES` in your `.env` before you update.
+Docker Compose used to ignore it and always used `true`, and an older `.env.example` set it to `false`.
+If you serve Decidarr over HTTPS, set it to `true` or remove the line.
+
 **Important**: If you change `DECIDARR_SECRET` after initial setup, or change `MONGODB_URI` on an install that has not yet started with a `DECIDARR_SECRET`, the stored credentials can no longer be decrypted.
 Decidarr never wipes them: every stored value is kept exactly as it was, and everyone is signed out.
 The startup log and Settings > Integrations list the credentials that need re-entering.
