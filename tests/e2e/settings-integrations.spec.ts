@@ -50,6 +50,22 @@ test.describe('Settings integrations', () => {
     await expect(page.getByText(/Connected to Overseerr 1\.0\.0/)).toBeVisible();
     await page.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText('Overseerr settings saved')).toBeVisible();
+    await expect(page.getByLabel(/API Key/)).toHaveValue('');
+
+    // The filter turns off and on again without the key being typed, and stays on after a reload.
+    const filter = page.getByLabel(/Exclude fully available titles from the spin pool/);
+    for (const change of ['uncheck', 'check'] as const) {
+      await filter[change]();
+      const saved = page.waitForResponse((r) => r.url().endsWith('/api/settings') && r.request().method() === 'PUT');
+      await page.getByRole('button', { name: 'Save' }).click();
+      expect((await saved).status()).toBe(200);
+    }
+
+    await page.reload();
+    await page.getByTitle('Settings').click();
+    await page.getByRole('tab', { name: 'Integrations' }).click();
+    await page.getByRole('tab', { name: 'Overseerr' }).click();
+    await expect(filter).toBeChecked();
   });
 
   test("tests the Plex server with the Admin's own server token, with no token to enter", async ({ page }) => {

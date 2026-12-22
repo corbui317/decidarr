@@ -1,6 +1,8 @@
-import { normalizeUrl } from '@/lib/auth';
+import { normalizeUrl } from './normalize-url';
 import { resolveHost } from '@/lib/integrations/client';
 import { isAddressAllowed, normalizeIp, serviceUrlPolicy, type UrlPolicy } from '@/lib/integrations/url-policy';
+
+export { normalizeUrl };
 
 export interface SafeUrlResult {
   valid: boolean;

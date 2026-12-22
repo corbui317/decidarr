@@ -15,7 +15,21 @@ const LOG_LEVELS: Record<LogLevel, number> = {
   error: 3,
 };
 
-const MIN_LEVEL = (process.env.LOG_LEVEL as LogLevel) || 'info';
+function readLevel(): LogLevel {
+  const value = process.env.LOG_LEVEL;
+  if (!value) return 'info';
+  const level = value.toLowerCase();
+  if (Object.hasOwn(LOG_LEVELS, level)) return level as LogLevel;
+  // The server bundles can load this module more than once; the warning is for the process.
+  const warned = globalThis as { decidarrLogLevelWarned?: boolean };
+  if (!warned.decidarrLogLevelWarned) {
+    warned.decidarrLogLevelWarned = true;
+    console.warn(`[WARN] [Logger] Unknown LOG_LEVEL "${value}", using "info". Use debug, info, warn or error.`);
+  }
+  return 'info';
+}
+
+const MIN_LEVEL = readLevel();
 
 function shouldLog(level: LogLevel): boolean {
   return LOG_LEVELS[level] >= LOG_LEVELS[MIN_LEVEL];

@@ -1,3 +1,4 @@
+import { tautulliConfig } from './integration-settings';
 import { DomainError } from './request/errors';
 import type { Session } from './request/session';
 import { getOrCreateSettings } from './models/Settings';
@@ -34,24 +35,24 @@ async function fromTautulli<T>(call: Promise<T>): Promise<T> {
 /** The configured Tautulli, once it has answered. */
 async function connectToTautulli() {
   const settings = await getOrCreateSettings();
-  if (!settings.tautulliEnabled) {
+  const { url, apiKey, enabled } = tautulliConfig(settings);
+  if (!enabled) {
     throw new DomainError('VALIDATION_FAILED', 'Tautulli sync is not enabled');
   }
-  if (!settings.tautulliUrl) {
+  if (!url) {
     throw new DomainError(
       'VALIDATION_FAILED',
       'Tautulli URL is not configured. Save your Tautulli URL in settings first.'
     );
   }
-  const apiKey = settings.getDecryptedTautulliKey();
   if (!apiKey) {
     throw new DomainError('VALIDATION_FAILED', 'Tautulli API key not configured');
   }
 
-  const service = new TautulliService(settings.tautulliUrl, apiKey);
+  const service = new TautulliService(url, apiKey);
   const connection = await service.testConnection();
   if (!connection.success) {
-    logger.warn('Cannot reach Tautulli', { tautulliUrl: settings.tautulliUrl, error: connection.error });
+    logger.warn('Cannot reach Tautulli', { tautulliUrl: url, error: connection.error });
     throw new DomainError('INTEGRATION_UNAVAILABLE');
   }
   return { service, settings };

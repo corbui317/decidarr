@@ -1,4 +1,5 @@
 import { settingsStatusResponseSchema } from '@decidarr/api-contracts';
+import { tmdbApiKey } from '@/lib/integration-settings';
 import { route } from '@/lib/request/route';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { User, USER_TOKEN_FIELDS, userTokenLocation } from '@/lib/models/User';
@@ -44,7 +45,7 @@ export const GET = route({ access: 'public', response: settingsStatusResponseSch
     setupComplete,
     hasPlexToken,
     hasPlexServer,
-    hasTmdbKey: !!settings.getDecryptedTmdbKey(),
+    hasTmdbKey: !!tmdbApiKey(settings),
     setupSecretRequired: !setupComplete && isSetupSecretRequired() && !!getConfiguredSetupSecret(),
   });
 });
