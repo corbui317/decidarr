@@ -24,8 +24,8 @@ import {
   unwrapLegacyDataKey,
   type SecretLocation,
 } from './secrets';
-import { normalizeSpinHistoryPreferences } from './user-data/spin-history';
-import { dropTautulliAttribution } from './user-data';
+import { dropNameMatchedTautulliHistory } from './tautulli-history';
+import { findOrCreateUpgradedAdmin } from './upgraded-admin';
 import { createLogger } from './logger';
 import { assertTestOnly } from './test-only';
 import { IntegrationError } from './integrations/client';
@@ -90,79 +90,6 @@ async function migrateTokenizedMediaUrls(): Promise<void> {
     if (changed) {
       await entry.save();
     }
-  }
-}
-
-/**
- * A Plex user id a sign-in actually wrote, not a legacy-migration placeholder (issue #60).
- * A real sign-in always writes `String(data.id)` from plex.tv, which is digits, so a
- * prefix check alone is not enough: the legacy migration can also look an existing admin
- * up by a bare Plex username (no prefix) when the install's machine id is not yet known,
- * and that carries no digits to verify a Tautulli play against either.
- */
-function isKnownPlexUserId(plexUserId: string): boolean {
-  return /^\d+$/.test(plexUserId);
-}
-
-/** The startup migration names a single-user install's Admin after its Plex username until they sign in. */
-function isUnboundAdmin(user: IUser): boolean {
-  return user.plexUserId.startsWith('migrated-') || user.plexUserId.startsWith('legacy-');
-}
-
-/**
- * Gives the Admin of an install upgraded from single-user Decidarr their real Plex user
- * id, at the first Sign-in by the account that owns the install's server. The caller has
- * proved that ownership; this decides whether `admin` is still an unbound upgrade record
- * (only then does it change anything) and no other User already holds `plexUserId`.
- * Their Tautulli history could not be verified while their id was unknown (issue #60), so
- * it is re-checked right away rather than at the next restart. Returns whether it bound.
- */
-export async function bindUpgradedAdmin(admin: IUser, plexUserId: string): Promise<boolean> {
-  if (!isUnboundAdmin(admin) || (await User.exists({ plexUserId }))) return false;
-  admin.plexUserId = plexUserId;
-  await admin.save();
-  await dropNameMatchedTautulliHistory(admin._id as mongoose.Types.ObjectId);
-  logger.info('Bound the upgraded Admin to their Plex account', { plexUserId });
-  return true;
-}
-
-/**
- * Keeps a stored Tautulli play only when its recorded Tautulli user id equals its owner's
- * own numeric Plex user id (issue #60); the friendly-name match this replaced never
- * recorded a reliable id to check against, so every such play, including one with no
- * recorded id at all, is unreliably attributed. A manual mark is kept as that mark with
- * the Tautulli fields stripped; everything else is deleted through the user-data store,
- * so each loss emits a sync change mobile clients see. An owner whose Plex user id is
- * still a legacy-migration placeholder is left alone until a real sign-in gives them one,
- * so nothing here is ever guessed at. Re-running finds nothing left to drop.
- *
- * Scoped to every owner at startup, or to one owner right after a sign-in binds their real
- * Plex user id (`bindUpgradedAdmin`), through this one function, so an
- * owner whose id becomes known between restarts does not wait for the next one.
- */
-export async function dropNameMatchedTautulliHistory(ownerId?: mongoose.Types.ObjectId): Promise<void> {
-  const filter = ownerId ? { source: 'tautulli', userId: ownerId } : { source: 'tautulli' };
-  const items = await WatchedItem.find(filter, { userId: 1, plexId: 1, plexUserId: 1, markedManually: 1 });
-  if (items.length === 0) return;
-
-  const ownerIds = Array.from(new Set(items.map((item) => item.userId.toString())));
-  const owners = await User.find({ _id: { $in: ownerIds } }, { plexUserId: 1 });
-  const ownerPlexUserId = new Map(owners.map((owner) => [owner._id.toString(), owner.plexUserId]));
-
-  let dropped = 0;
-  let keptAsManual = 0;
-  for (const item of items) {
-    const rawPlexUserId = ownerPlexUserId.get(item.userId.toString());
-    if (rawPlexUserId === undefined || !isKnownPlexUserId(rawPlexUserId)) continue;
-    if (item.plexUserId === Number(rawPlexUserId)) continue;
-
-    await dropTautulliAttribution(item);
-    if (item.markedManually) keptAsManual += 1;
-    else dropped += 1;
-  }
-
-  if (dropped > 0 || keptAsManual > 0) {
-    logger.info('Dropped name-matched Tautulli history', { dropped, keptAsManual, ownerId: ownerId?.toString() });
   }
 }
 
@@ -428,47 +355,23 @@ async function migrate(): Promise<void> {
     const legacyToken = readLegacySettingsPlexToken(settings);
     if (legacyToken && settings.plexUsername) {
       logger.info('Migrating legacy single-user install to admin User');
-      let admin = await User.findOne({ plexUserId: settings.plexMachineId ? `legacy-${settings.plexUsername}` : settings.plexUsername });
+      const admin = await findOrCreateUpgradedAdmin(settings, legacyToken);
 
-      if (!admin && settings.plexUsername) {
-        admin = new User({
-          plexUserId: `migrated-${settings.plexUsername}`,
-          plexUsername: settings.plexUsername,
-          isAdmin: true,
-          isApproved: true,
-          sessionVersion: 0,
-          preferences: {
-            theme: settings.uiPreferences?.theme || 'dark',
-            defaultMediaType: settings.uiPreferences?.defaultMediaType || 'movie',
-            tvSelectionMode: settings.uiPreferences?.tvSelectionMode || 'show',
-            animationStyle: settings.uiPreferences?.animationStyle || 'slots',
-            animationSpeed: settings.uiPreferences?.animationSpeed || 'normal',
-            // Single-user installs kept these on the settings document; the stored copy there is left as is.
-            spinHistory: normalizeSpinHistoryPreferences(settings.get('spinHistoryPreferences')),
-          },
-        });
-        // Stored as a legacy account token so the exchange below treats it like any other.
-        admin.plexToken = encryptSecret(legacyToken, userTokenLocation(admin, 'plexToken'));
-        await admin.save();
-      }
+      settings.adminUserId = admin._id;
+      await settings.save();
 
-      if (admin) {
-        settings.adminUserId = admin._id;
-        await settings.save();
+      await WatchedItem.updateMany(
+        { userId: LEGACY_USER_ID },
+        { $set: { userId: admin._id } }
+      );
+      await SpinHistoryEntry.updateMany(
+        { userId: LEGACY_USER_ID },
+        { $set: { userId: admin._id } }
+      );
 
-        await WatchedItem.updateMany(
-          { userId: LEGACY_USER_ID },
-          { $set: { userId: admin._id } }
-        );
-        await SpinHistoryEntry.updateMany(
-          { userId: LEGACY_USER_ID },
-          { $set: { userId: admin._id } }
-        );
+      await adoptLegacyLibraries(settings.plexMachineId || 'unknown', LEGACY_USER_ID);
 
-        await adoptLegacyLibraries(settings.plexMachineId || 'unknown', LEGACY_USER_ID);
-
-        logger.info('Legacy migration complete', { adminId: admin._id.toString() });
-      }
+      logger.info('Legacy migration complete', { adminId: admin._id.toString() });
     }
   }
 
