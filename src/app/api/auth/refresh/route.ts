@@ -3,8 +3,7 @@ import { route } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
 import { User } from '@/lib/models/User';
 import { PlexService } from '@/lib/services/plex';
-import { issueSessionCookie } from '@/lib/request/session';
-import { readCookieSession } from '@/lib/auth';
+import { refreshWebSession } from '@/lib/request/session';
 import { createLogger } from '@/lib/logger';
 
 const logger = createLogger('API:AuthRefresh');
@@ -21,11 +20,7 @@ export const POST = route({ access: 'user', response: refreshSessionResponseSche
   user.tokenValidatedAt = new Date();
   await user.save();
 
-  // Carries the original sign-in time forward so sliding this cookie never outruns its
-  // 30-day absolute lifetime; readCookieSession() already proved the current cookie is
-  // within that lifetime before route() resolved this request's Session.
-  const { signedInAt } = await readCookieSession();
-  const expiresAt = await issueSessionCookie(user, signedInAt);
+  const expiresAt = await refreshWebSession(user);
 
   logger.debug('Session refreshed', { username: user.plexUsername });
   return reply({ success: true, expiresAt });

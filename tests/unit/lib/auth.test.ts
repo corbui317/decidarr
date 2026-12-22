@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isAuthError, authErrorStatus, SessionError } from '@/lib/auth';
+import { isAuthError, authErrorStatus, SessionError } from '@/lib/auth-errors';
 
 describe('isAuthError', () => {
   it('recognizes session errors by type, not by message text', () => {

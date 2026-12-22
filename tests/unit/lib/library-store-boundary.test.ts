@@ -45,7 +45,7 @@ describe('library item store boundary', () => {
     expect(callers.filter((file) => reading.test(readFileSync(file, 'utf8')))).toEqual([]);
   });
 
-  it('keeps the auth module free of libraries', () => {
-    expect(readFileSync(join(SRC, 'lib/auth.ts'), 'utf8')).not.toMatch(/librar|section/i);
+  it('keeps the Session module free of libraries', () => {
+    expect(readFileSync(join(SRC, 'lib/request/session.ts'), 'utf8')).not.toMatch(/librar|section/i);
   });
 });
