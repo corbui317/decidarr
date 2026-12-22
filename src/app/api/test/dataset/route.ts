@@ -1,8 +1,7 @@
 import { e2eDatasetBodySchema, okResponseSchema } from '@decidarr/api-contracts';
 import { route } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
-import { invalidateAccessibleLibraryCache } from '@/lib/auth';
-import { dropAllStoredLibraries, itemsFor } from '@/lib/library/store';
+import { dropAllStoredLibraries, itemsFor, sectionsFor } from '@/lib/library/store';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { User } from '@/lib/models/User';
 import { PlexService } from '@/lib/services/plex';
@@ -54,25 +53,17 @@ export const POST = route(
       await user.save();
     }
 
-    invalidateAccessibleLibraryCache();
     await dropAllStoredLibraries();
 
     const actor = { userId: session.userId, isAdmin: session.isAdmin };
     await clearSpinHistory(actor);
     const count = SEEDED_SPINS[body.dataset];
     if (count > 0) {
-      const settings = await getOrCreateSettings();
-      const machineId = settings.plexMachineId || null;
-      const plex = new PlexService(session.plex.token, session.plex.serverUrl, machineId);
-      const sections = await plex.getLibrarySections();
+      const { plexMachineId } = await getOrCreateSettings();
+      const plex = new PlexService(session.plex.token, session.plex.serverUrl, plexMachineId || null);
+      const sections = await sectionsFor(session);
       const libraryIds = sections.filter((section) => section.type === 'movie').map((section) => section.id);
-      const access = {
-        userId: session.userId.toString(),
-        plexToken: session.plex.token,
-        plexServerUrl: session.plex.serverUrl,
-        plexMachineId: machineId,
-      };
-      const { items } = await itemsFor(access, { libraryIds: libraryIds.slice(0, 1), mediaType: 'movie' });
+      const { items } = await itemsFor(session, { libraryIds: libraryIds.slice(0, 1), mediaType: 'movie' });
       const now = Date.now();
       // Oldest first, so each spin is recorded in the order it happened.
       const spins = items.slice(0, count).map((item, index) => ({ item, spunAt: new Date(now - SPUN_AGO_MS[index]) }));
