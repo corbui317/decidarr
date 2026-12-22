@@ -6,7 +6,8 @@ export function requiresSignIn(err: unknown): boolean {
 }
 
 export function canSpin(state: SyncClientState, isOnline: boolean): boolean {
-  return isOnline && (state === 'ready_online' || state === 'syncing');
+  // A change that needs attention does not stop a Spin.
+  return isOnline && (state === 'ready_online' || state === 'syncing' || state === 'conflict');
 }
 
 export function syncStatusLabel(

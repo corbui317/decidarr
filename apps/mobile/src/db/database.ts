@@ -54,35 +54,38 @@ export async function saveBootstrapData(data: {
   const db = await getDatabase();
   const now = new Date().toISOString();
 
-  await db.runAsync(
-    'INSERT OR REPLACE INTO preferences (id, data, revision, updated_at) VALUES (?, ?, ?, ?)',
-    'default',
-    JSON.stringify(data.preferences),
-    1,
-    now
-  );
-
-  await db.execAsync('DELETE FROM watched_items');
-  for (const item of data.watched) {
+  // All or nothing: a failure part way must not leave half a snapshot in the cache.
+  await db.withTransactionAsync(async () => {
     await db.runAsync(
-      'INSERT INTO watched_items (plex_id, data, revision, updated_at) VALUES (?, ?, ?, ?)',
-      item.plexId,
-      JSON.stringify(item),
+      'INSERT OR REPLACE INTO preferences (id, data, revision, updated_at) VALUES (?, ?, ?, ?)',
+      'default',
+      JSON.stringify(data.preferences),
       1,
       now
     );
-  }
 
-  await db.execAsync('DELETE FROM spin_history');
-  for (const item of data.spinHistory) {
-    await db.runAsync(
-      'INSERT INTO spin_history (id, data, revision, spun_at) VALUES (?, ?, ?, ?)',
-      item.id,
-      JSON.stringify(item),
-      1,
-      item.spunAt
-    );
-  }
+    await db.execAsync('DELETE FROM watched_items');
+    for (const item of data.watched) {
+      await db.runAsync(
+        'INSERT INTO watched_items (plex_id, data, revision, updated_at) VALUES (?, ?, ?, ?)',
+        item.plexId,
+        JSON.stringify(item),
+        1,
+        now
+      );
+    }
+
+    await db.execAsync('DELETE FROM spin_history');
+    for (const item of data.spinHistory) {
+      await db.runAsync(
+        'INSERT INTO spin_history (id, data, revision, spun_at) VALUES (?, ?, ?, ?)',
+        item.id,
+        JSON.stringify(item),
+        1,
+        item.spunAt
+      );
+    }
+  });
 }
 
 export async function getCachedPreferences(): Promise<Record<string, unknown> | null> {

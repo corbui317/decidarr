@@ -43,6 +43,15 @@ export async function removeMutation(mutationId: string): Promise<void> {
   await db.runAsync('DELETE FROM mutation_queue WHERE mutation_id = ?', mutationId);
 }
 
+/** Changes the server refused, which need the person's attention. */
+export async function getConflictCount(): Promise<number> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ count: number }>(
+    `SELECT COUNT(*) as count FROM mutation_queue WHERE status = 'conflict'`
+  );
+  return row?.count ?? 0;
+}
+
 export async function getPendingCount(): Promise<number> {
   const db = await getDatabase();
   const row = await db.getFirstAsync<{ count: number }>(

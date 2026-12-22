@@ -15,6 +15,7 @@ import { SyncChange } from '@/lib/models/SyncChange';
 import { fakeIntegrations, tautulliResponse, type SentRequest } from '../helpers/fake-integrations';
 
 import { POST as tautulliSyncPost } from '@/app/api/tautulli/sync/route';
+import { importTautulliHistory } from '@/lib/tautulli-import';
 
 /** A Tautulli user as `get_users` returns it. */
 function tautulliUser(overrides: { user_id: number; username?: string; friendly_name?: string }) {
@@ -106,6 +107,73 @@ describe('POST /api/tautulli/sync', () => {
     expect(body.error).toMatch(/not enabled/i);
     expect(sent).toEqual([]);
     expect(await WatchedItem.countDocuments({ userId })).toBe(0);
+  });
+
+  it('reports Tautulli as unavailable, not the user as missing, when listing users fails', async () => {
+    fakeIntegrations(({ url }) =>
+      url.searchParams.get('cmd') === 'get_tautulli_info'
+        ? tautulliResponse({ tautulli_version: '2.13.0' })
+        : new Response('boom', { status: 500 })
+    );
+
+    const res = await tautulliSyncPost(createJsonRequest('http://localhost/api/tautulli/sync', 'POST') as never);
+
+    expect(res.status).toBe(503);
+    expect((await res.json()).code).toBe('INTEGRATION_UNAVAILABLE');
+  });
+
+  it('reports Tautulli as unavailable when reading history fails, and imports nothing', async () => {
+    fakeIntegrations(({ url }) => {
+      const cmd = url.searchParams.get('cmd');
+      if (cmd === 'get_tautulli_info') return tautulliResponse({ tautulli_version: '2.13.0' });
+      if (cmd === 'get_users') return tautulliResponse([tautulliUser({ user_id: 42 })]);
+      return new Response('boom', { status: 500 });
+    });
+
+    const res = await tautulliSyncPost(createJsonRequest('http://localhost/api/tautulli/sync', 'POST') as never);
+
+    expect(res.status).toBe(503);
+    expect(await WatchedItem.countDocuments({ userId })).toBe(0);
+  });
+
+  it('imports every finished play when a full first page holds an unfinished one', async () => {
+    const plays = Array.from({ length: 600 }, (_, i) => ({
+      ...tautulliMovie({ rating_key: String(1000 + i), title: `Movie ${i}`, stopped: 1700000000 + i, user_id: 42 }),
+      watched_status: i === 3 ? 0 : 1,
+    }));
+    fakeIntegrations(({ url }) => {
+      const cmd = url.searchParams.get('cmd');
+      if (cmd === 'get_tautulli_info') return tautulliResponse({ tautulli_version: '2.13.0' });
+      if (cmd === 'get_users') return tautulliResponse([tautulliUser({ user_id: 42 })]);
+      const start = Number(url.searchParams.get('start'));
+      const movies = url.searchParams.get('media_type') === 'movie' ? plays : [];
+      return tautulliResponse({ data: movies.slice(start, start + Number(url.searchParams.get('length'))) });
+    });
+
+    const res = await tautulliSyncPost(createJsonRequest('http://localhost/api/tautulli/sync', 'POST') as never);
+
+    expect(await res.json()).toMatchObject({ success: true, movies: 599, synced: 599 });
+    expect(await WatchedItem.countDocuments({ userId })).toBe(599);
+  }, 60_000);
+
+  it('imports for a Session and returns what it imported', async () => {
+    const episode = (rating_key: string, stopped: number) => ({
+      ...tautulliMovie({ rating_key, title: `Episode ${rating_key}`, stopped, user_id: 42 }),
+      media_type: 'episode' as const,
+      grandparent_rating_key: '500',
+      grandparent_title: 'Show A',
+    });
+    fakeTautulli({
+      users: [tautulliUser({ user_id: 42 })],
+      history: { episode: [episode('501', 1700000200), episode('502', 1700000100)] },
+    });
+
+    const result = await importTautulliHistory({ userId, plexUserId: '42', isAdmin: false });
+
+    expect(result).toMatchObject({ synced: 1, movies: 0, shows: 1 });
+    const show = await WatchedItem.findOne({ userId, plexId: '500' });
+    expect(show).toMatchObject({ mediaType: 'show', title: 'Show A' });
+    expect(show?.watchedAt.getTime()).toBe(1700000200 * 1000);
   });
 
   it('never includes the internal Tautulli URL when the connection fails (spec #18 story 30)', async () => {

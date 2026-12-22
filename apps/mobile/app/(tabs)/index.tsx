@@ -88,6 +88,8 @@ export default function SpinScreen() {
         mediaType: response.selection.type,
         playLinks: response.playLinks ?? undefined,
       });
+      // The server recorded the Spin; fetch it for History.
+      void sync.syncNow();
     } catch (err) {
       if (requiresSignIn(err)) {
         // Signing out keeps the local cache and takes the user to the sign-in screen.
@@ -99,7 +101,7 @@ export default function SpinScreen() {
     } finally {
       setSpinning(false);
     }
-  }, [auth, libraries, spinAllowed]);
+  }, [auth, libraries, spinAllowed, sync]);
 
   // After every hook, so signing out from a spin re-renders with the same hooks.
   if (!auth.user) {

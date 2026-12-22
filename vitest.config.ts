@@ -49,6 +49,8 @@ export default defineConfig({
         resolve: {
           alias: {
             '@': path.resolve(__dirname, 'apps/mobile/src'),
+            // The app pins its own React; providers are rendered here with the web's react-dom.
+            react: path.resolve(__dirname, 'node_modules/react'),
           },
         },
         test: {
