@@ -122,6 +122,20 @@ describe('POST /api/tautulli/sync', () => {
     expect((await res.json()).code).toBe('INTEGRATION_UNAVAILABLE');
   });
 
+  it('reports Tautulli as unavailable when reading history fails, and imports nothing', async () => {
+    fakeIntegrations(({ url }) => {
+      const cmd = url.searchParams.get('cmd');
+      if (cmd === 'get_tautulli_info') return tautulliResponse({ tautulli_version: '2.13.0' });
+      if (cmd === 'get_users') return tautulliResponse([tautulliUser({ user_id: 42 })]);
+      return new Response('boom', { status: 500 });
+    });
+
+    const res = await tautulliSyncPost(createJsonRequest('http://localhost/api/tautulli/sync', 'POST') as never);
+
+    expect(res.status).toBe(503);
+    expect(await WatchedItem.countDocuments({ userId })).toBe(0);
+  });
+
   it('imports every finished play when a full first page holds an unfinished one', async () => {
     const plays = Array.from({ length: 600 }, (_, i) => ({
       ...tautulliMovie({ rating_key: String(1000 + i), title: `Movie ${i}`, stopped: 1700000000 + i, user_id: 42 }),
