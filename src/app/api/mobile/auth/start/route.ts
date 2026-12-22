@@ -49,7 +49,7 @@ export const POST = route(
       const deviceCode = generateDeviceCode();
       const expiresAt = authCodeExpiresAt();
 
-      const authUrl = await buildPlexAuthUrl(pin.code, { forwardUrl: resolveOAuthForwardUrl(request) });
+      const authUrl = await buildPlexAuthUrl(pin.code, { forwardUrl: resolveOAuthForwardUrl() });
 
       await MobileAuthCode.create({
         deviceCode,

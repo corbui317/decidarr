@@ -45,7 +45,7 @@ export const POST = route(
       const state = generateOAuthState();
       const pin = await createAuthPin();
 
-      const forwardUrl = resolveOAuthForwardUrl(request);
+      const forwardUrl = resolveOAuthForwardUrl();
       const authUrl = await buildPlexAuthUrl(pin.code, { forwardUrl });
 
       const cookieOptions = getOAuthCookieOptions();

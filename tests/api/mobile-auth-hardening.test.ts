@@ -148,14 +148,14 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
       expect(other.status).toBe(200);
     });
 
-    it('omits forwardUrl when the request origin does not match APP_URL', async () => {
+    it('sends Plex back to APP_URL, whatever address the request came in on', async () => {
       vi.stubEnv('APP_URL', 'https://decidarr.example.com');
 
       const response = await startPost(startRequest('https://evil.example/api/mobile/auth/start'));
       const body = await response.json();
 
       expect(response.status).toBe(200);
-      expect(body.authUrl).not.toContain('forwardUrl');
+      expect(body.authUrl).toContain('forwardUrl=https%3A%2F%2Fdecidarr.example.com%2F');
       expect(body.authUrl).not.toContain('evil.example');
     });
 
