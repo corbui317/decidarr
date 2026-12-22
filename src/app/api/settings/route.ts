@@ -1,6 +1,6 @@
 import { route } from '@/lib/request/route';
 import { DomainError } from '@/lib/request/errors';
-import { invalidateAccessibleLibraryCache } from '@/lib/auth';
+import { forgetLibraryAccess } from '@/lib/library/store';
 import { createLogger } from '@/lib/logger';
 import { assertSafeServiceUrl } from '@/lib/security/service-url';
 import { getOrCreateSettings } from '@/lib/models/Settings';
@@ -150,7 +150,7 @@ export const PUT = route(
     await settings.save();
 
     if (nextPlexServerUrl) {
-      invalidateAccessibleLibraryCache();
+      forgetLibraryAccess();
     }
 
     return reply({ success: true, settings: await settingsResponseBody(settings) });

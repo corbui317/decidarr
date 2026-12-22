@@ -29,6 +29,14 @@ describe('parseTmdbIdFromPlexGuid', () => {
     expect(parseTmdbIdFromPlexGuid(['plex://movie/abc', 'tmdb://movie/42'])).toBe('42');
   });
 
+  it('reads the short form and the legacy agent forms Plex sends', () => {
+    expect(parseTmdbIdFromPlexGuid('tmdb://603')).toBe('603');
+    expect(parseTmdbIdFromPlexGuid('com.plexapp.agents.themoviedb://603?lang=en')).toBe('603');
+    expect(parseTmdbIdFromPlexGuid('com.plexapp.agents.themoviedb://1396/1/2?lang=en')).toBe('1396');
+    expect(parseTmdbIdFromPlexGuid('com.plexapp.agents.thetvdb://81189?lang=en')).toBeUndefined();
+    expect(parseTmdbIdFromPlexGuid('tvdb://81189')).toBeUndefined();
+  });
+
   it('returns undefined for unrecognized formats', () => {
     expect(parseTmdbIdFromPlexGuid('imdb://tt0137523')).toBeUndefined();
     expect(parseTmdbIdFromPlexGuid(null)).toBeUndefined();

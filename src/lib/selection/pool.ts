@@ -7,7 +7,6 @@
  */
 import type { DataStats, FilterBreakdown, Filters, MediaType } from '@decidarr/api-contracts';
 import { EMPTY_DATA_STATS } from '@decidarr/api-contracts';
-import { getAccessibleLibraryIds } from '@/lib/auth';
 import { itemsFor } from '@/lib/library/store';
 import { createLogger } from '@/lib/logger';
 import type { ILibraryItem } from '@/lib/models/LibraryCache';
@@ -235,22 +234,13 @@ function emptyPool(problem: PoolProblem, libraryIds: string[] = []): Pool {
 
 /** Loads the pool this Session may spin from for these parameters. */
 export async function loadPool(session: Session, { libraryIds, mediaType, filters }: PoolParams): Promise<Pool> {
-  // Checked first: getAccessibleLibraryIds reads "no ids" as "every library".
   if (libraryIds.length === 0) return emptyPool('NO_LIBRARIES');
 
   const settings = await getOrCreateSettings();
-  const access = {
-    userId: session.userId.toString(),
-    plexToken: session.plex.token,
-    plexServerUrl: session.plex.serverUrl,
-    plexMachineId: settings.plexMachineId || null,
-  };
-  // Each library once: a library selected twice would count its items twice.
-  const allowed = [...new Set(await getAccessibleLibraryIds(access, libraryIds))];
-  if (allowed.length === 0) return emptyPool('NO_ACCESSIBLE_LIBRARIES');
-  if (!settings.plexMachineId) return emptyPool('MACHINE_ID_MISSING', allowed);
+  if (!settings.plexMachineId) return emptyPool('MACHINE_ID_MISSING');
 
-  const { items } = await itemsFor(access, { libraryIds: allowed, mediaType });
+  const { items, libraryIds: allowed } = await itemsFor(session, { libraryIds, mediaType });
+  if (allowed.length === 0) return emptyPool('NO_ACCESSIBLE_LIBRARIES');
   if (items.length === 0) return emptyPool('NO_ITEMS_IN_LIBRARIES', allowed);
 
   const [watchedIds, collectionItemIds] = await Promise.all([
