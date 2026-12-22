@@ -12,7 +12,7 @@
  * Plex once it is older than VISIBILITY_BOUND_MS, so a restriction the Admin adds or tightens
  * applies within that bound rather than at the next library sync.
  */
-import type { LibraryFilterOptionsResponse, LibraryYearsResponse, MediaType, PlexCollection } from '@decidarr/api-contracts';
+import type { LibraryFilterOptionsResponse, MediaType, PlexCollection } from '@decidarr/api-contracts';
 import type { ILibraryItem } from '@/lib/models/LibraryCache';
 import { getOrCreateSettings, type ISettings } from '@/lib/models/Settings';
 import { DomainError } from '@/lib/request/errors';
@@ -214,7 +214,7 @@ export async function itemsFor(
 export interface LibraryFacets {
   genres: string[];
   /** Null when no visible item has a year. */
-  years: LibraryYearsResponse | null;
+  years: LibraryFilterOptionsResponse['yearRange'] | null;
   contentRatings: string[];
   studios: string[];
   /** Null when no visible item has a rating. */

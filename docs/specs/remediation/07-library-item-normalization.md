@@ -132,8 +132,6 @@ Public routes unchanged; internal data access changes.
 | Route | Internal change |
 |-------|-----------------|
 | `GET /api/library/[id]/items` | Upsert `LibraryItem` docs; update cache metadata |
-| `GET /api/library/genres` | Aggregate distinct `genres` from `LibraryItem` |
-| `GET /api/library/years` | `$min`/`$max` on `year` |
 | `GET /api/library/filter-options` | Aggregations on `LibraryItem` |
 | `POST /api/selection/pool-count` | Query + filter pipeline (see below) |
 | `POST /api/selection/random` | Query matching items; random sample |
@@ -189,8 +187,6 @@ None required if API response shapes unchanged.
 - `src/lib/models/LibraryCache.ts`
 - `src/lib/migrate.ts`
 - `src/app/api/library/[id]/items/route.ts`
-- `src/app/api/library/genres/route.ts`
-- `src/app/api/library/years/route.ts`
 - `src/app/api/library/filter-options/route.ts`
 - `src/app/api/selection/random/route.ts`
 - `src/app/api/selection/pool-count/route.ts`

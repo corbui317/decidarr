@@ -47,7 +47,7 @@ Cross-reference index for every implemented feature surface. Use this to find th
 | List Plex movie/show libraries | Shipped | [02](./beta/02-library-data-foundation.md) | `LibrarySelector.tsx` | `GET /api/library/sections` | — | E2E |
 | Cache library items with TTL | Shipped | [02](./beta/02-library-data-foundation.md) | `LibrarySelector.tsx` | `GET /api/library/[id]/items` | `LibraryCache` | — |
 | Force refresh from Plex (+ TMDb enrichment) | Shipped | [02](./beta/02-library-data-foundation.md) | `LibrarySelector.tsx` | `?forceRefresh=true` | `LibraryCache` | — |
-| Genre / year / filter-option metadata | Shipped | [02](./beta/02-library-data-foundation.md) | `FilterPanel.tsx` | `GET /api/library/genres`, `years`, `filter-options` | `LibraryCache` | `tests/components/FilterPanel.test.tsx` |
+| Genre / year / filter-option metadata | Shipped | [02](./beta/02-library-data-foundation.md) | `FilterPanel.tsx` | `GET /api/library/filter-options` | `LibraryCache` | `tests/components/FilterPanel.test.tsx` |
 | Plex collections for filters | Shipped | [02](./beta/02-library-data-foundation.md) | `FilterPanel.tsx` | `GET /api/library/collections` | `LibraryCache` | — |
 | Static studio/network groups | Shipped | [02](./beta/02-library-data-foundation.md) | `FilterPanel.tsx` | `GET /api/library/studios` | — | — |
 | Per-user library cache scoping | Partial | [02](./beta/02-library-data-foundation.md) | — | All cache routes use `SINGLE_USER_ID` | `LibraryCache` | — |

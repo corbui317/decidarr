@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { EASE_OUT } from '@/lib/motion';
 import { libraryApi, selectionApi, PlexCollection } from '@/lib/api';
-import { Filters, DataStats } from '@decidarr/api-contracts';
+import { Filters, DataStats, LibraryFilterOptionsResponse } from '@decidarr/api-contracts';
 import PoolCountDisplay from './filters/PoolCountDisplay';
 import QuickFilters from './filters/QuickFilters';
 import CollectionsFilter from './filters/CollectionsFilter';
@@ -26,13 +26,6 @@ interface Studios {
   traditional: string[];
 }
 
-interface FilterOptions {
-  contentRatings: string[];
-  hasRatings: boolean;
-  ratingRange: { min: number; max: number };
-  studios: string[];
-}
-
 interface FilterPanelProps {
   libraryIds: string[];
   filters: Filters;
@@ -44,6 +37,16 @@ interface FilterPanelProps {
   loadingPoolCount?: boolean;
   overseerrWarning?: string | null;
 }
+
+/** The facets shown before any library's have loaded, or with none selected. */
+const noFacets = (): LibraryFilterOptionsResponse => ({
+  genres: [],
+  yearRange: { min: 1900, max: new Date().getFullYear() },
+  contentRatings: [],
+  hasRatings: false,
+  ratingRange: { min: 0, max: 10 },
+  studios: [],
+});
 
 // Minimum percentage of items that must have data for a filter to be shown
 const MIN_DATA_THRESHOLD = 10;
@@ -66,16 +69,10 @@ export default function FilterPanel({
   loadingPoolCount,
   overseerrWarning,
 }: FilterPanelProps) {
-  const [genres, setGenres] = useState<string[]>([]);
-  const [yearRange, setYearRange] = useState({ min: 1900, max: new Date().getFullYear() });
   const [ratingCategories, setRatingCategories] = useState<RatingCategory[]>([]);
   const [popularStudios, setPopularStudios] = useState<Studios>({ streaming: [], anime: [], traditional: [] });
-  const [filterOptions, setFilterOptions] = useState<FilterOptions>({
-    contentRatings: [],
-    hasRatings: false,
-    ratingRange: { min: 0, max: 10 },
-    studios: [],
-  });
+  const [filterOptions, setFilterOptions] = useState(noFacets);
+  const { genres, yearRange } = filterOptions;
   const [collections, setCollections] = useState<PlexCollection[]>([]);
   const [isOpen, setIsOpen] = useState(false);
 
@@ -104,13 +101,7 @@ export default function FilterPanel({
   // previous selection is dropped so it cannot overwrite the current one.
   useEffect(() => {
     if (libraryIds.length === 0) {
-      setFilterOptions({
-        contentRatings: [],
-        hasRatings: false,
-        ratingRange: { min: 0, max: 10 },
-        studios: [],
-      });
-      setGenres([]);
+      setFilterOptions(noFacets());
       setCollections([]);
       return;
     }
@@ -118,15 +109,11 @@ export default function FilterPanel({
     let cancelled = false;
     (async () => {
       try {
-        const [genresRes, yearsRes, filterOptionsRes, collectionsRes] = await Promise.all([
-          libraryApi.getGenres(libraryIds),
-          libraryApi.getYears(libraryIds),
+        const [filterOptionsRes, collectionsRes] = await Promise.all([
           libraryApi.getFilterOptions(libraryIds),
           libraryApi.getCollections(libraryIds),
         ]);
         if (cancelled) return;
-        setGenres(genresRes.genres || []);
-        setYearRange(yearsRes);
         setFilterOptions(filterOptionsRes);
         setCollections(collectionsRes.collections || []);
       } catch {

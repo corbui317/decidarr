@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import FilterPanel from '@/components/FilterPanel';
 import { DEFAULT_FILTERS } from '@decidarr/api-contracts';
@@ -7,9 +7,9 @@ import { libraryApi } from '@/lib/api';
 
 vi.mock('@/lib/api', () => ({
   libraryApi: {
-    getGenres: vi.fn().mockResolvedValue({ genres: ['Action', 'Drama'] }),
-    getYears: vi.fn().mockResolvedValue({ min: 1990, max: 2024 }),
     getFilterOptions: vi.fn().mockResolvedValue({
+      genres: ['Action', 'Drama'],
+      yearRange: { min: 1990, max: 2024 },
       contentRatings: ['PG', 'PG-13'],
       hasRatings: true,
       ratingRange: { min: 0, max: 10 },
@@ -211,5 +211,38 @@ describe('FilterPanel', () => {
     expect(screen.getByText('1')).toBeInTheDocument(); // the active filter count
     await user.clear(screen.getByLabelText('Minimum score'));
     expect(onFiltersChange).toHaveBeenLastCalledWith(expect.objectContaining({ ratingRange: null }));
+  });
+
+  it('never shows the facets of an earlier library selection', async () => {
+    const facets = (genre: string) => ({
+      genres: [genre],
+      yearRange: { min: 1990, max: 2024 },
+      contentRatings: [],
+      hasRatings: false,
+      ratingRange: { min: 0, max: 10 },
+      studios: [],
+    });
+    let answerFirst!: () => void;
+    vi.mocked(libraryApi.getFilterOptions)
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirst = () => resolve(facets('Western')))))
+      .mockResolvedValueOnce(facets('Comedy'));
+    const panel = (libraryIds: string[]) => (
+      <FilterPanel
+        libraryIds={libraryIds}
+        filters={DEFAULT_FILTERS}
+        onFiltersChange={onFiltersChange}
+        totalItems={100}
+        dataStats={dataStats}
+      />
+    );
+    const { rerender } = render(panel(['lib-1']));
+    await openFilters();
+
+    rerender(panel(['lib-2']));
+    expect(await screen.findByRole('button', { name: 'Comedy' })).toBeInTheDocument();
+    await act(async () => answerFirst());
+
+    expect(screen.queryByRole('button', { name: 'Western' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comedy' })).toBeInTheDocument();
   });
 });

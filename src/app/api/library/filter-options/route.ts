@@ -10,9 +10,11 @@ export const GET = route(
   async ({ session, query, reply }) => {
     const libraryIds = query.libraryIds?.split(',') ?? [];
 
-    const { contentRatings, studios, ratingRange } = await facets(session, libraryIds);
+    const { genres, years, contentRatings, studios, ratingRange } = await facets(session, libraryIds);
 
     return reply({
+      genres,
+      yearRange: years ?? { min: 1900, max: new Date().getFullYear() },
       contentRatings,
       hasRatings: ratingRange !== null,
       ratingRange: ratingRange ?? { min: 0, max: 10 },
