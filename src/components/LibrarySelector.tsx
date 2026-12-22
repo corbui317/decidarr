@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { libraryApi, isAuthError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import LoadingSpinner from './LoadingSpinner';
@@ -31,6 +31,10 @@ export default function LibrarySelector({
   const [isAuthErrorState, setIsAuthErrorState] = useState(false);
   // Syncs in flight per library: the row can be toggled again while one runs, so more than one can overlap.
   const [syncCounts, setSyncCounts] = useState<Record<string, number>>({});
+
+  const [syncErrors, setSyncErrors] = useState<Record<string, { message: string; signIn: boolean } | undefined>>({});
+  // Only the latest sync of a library decides its message: an older one may still be in flight.
+  const latestSync = useRef<Record<string, number>>({});
 
   const loadSections = useCallback(async () => {
     setLoading(true);
@@ -65,6 +69,7 @@ export default function LibrarySelector({
 
   const handleToggle = (sectionId: string) => {
     const isSelected = selectedLibraries.includes(sectionId);
+    setSyncErrors((prev) => ({ ...prev, [sectionId]: undefined }));
     if (isSelected) {
       onSelect(selectedLibraries.filter((id) => id !== sectionId));
     } else {
@@ -75,8 +80,16 @@ export default function LibrarySelector({
 
   const syncLibrary = async (sectionId: string, forceRefresh = false) => {
     setSyncCounts((prev) => ({ ...prev, [sectionId]: (prev[sectionId] ?? 0) + 1 }));
+    const run = (latestSync.current[sectionId] ?? 0) + 1;
+    latestSync.current[sectionId] = run;
+    const settle = (error?: { message: string; signIn: boolean }) => {
+      if (latestSync.current[sectionId] === run) setSyncErrors((prev) => ({ ...prev, [sectionId]: error }));
+    };
     try {
       await libraryApi.getItems(sectionId, forceRefresh);
+      settle();
+    } catch (err) {
+      settle({ message: err instanceof Error ? err.message : 'Unknown error', signIn: isAuthError(err) });
     } finally {
       setSyncCounts((prev) => ({ ...prev, [sectionId]: Math.max((prev[sectionId] ?? 1) - 1, 0) }));
     }
@@ -167,48 +180,66 @@ export default function LibrarySelector({
           filteredSections.map((section) => {
             const isSelected = selectedLibraries.includes(section.id);
             const isSyncing = (syncCounts[section.id] ?? 0) > 0;
+            const syncError = isSelected ? syncErrors[section.id] : undefined;
 
             return (
-              <div
-                key={section.id}
-                role="group"
-                aria-label={section.title}
-                className={`w-full flex items-center justify-between p-3 rounded-lg transition-colors ${
-                  isSelected
-                    ? 'bg-decidarr-primary/20 border-2 border-decidarr-primary'
-                    : 'bg-decidarr-dark border-2 border-transparent hover:border-gray-700'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleToggle(section.id)}
-                  className="flex flex-1 items-center gap-3 min-w-0 self-stretch -my-3 -ml-3 py-3 pl-3 min-h-[44px] text-left"
-                  aria-pressed={isSelected}
+              <div key={section.id}>
+                <div
+                  role="group"
+                  aria-label={section.title}
+                  className={`w-full flex items-center justify-between p-3 rounded-lg transition-colors ${
+                    isSelected
+                      ? 'bg-decidarr-primary/20 border-2 border-decidarr-primary'
+                      : 'bg-decidarr-dark border-2 border-transparent hover:border-gray-700'
+                  }`}
                 >
-                  <span className="text-2xl flex-shrink-0">{section.type === 'movie' ? '🎬' : '📺'}</span>
-                  <span className="min-w-0 font-medium text-white [overflow-wrap:anywhere]">{section.title}</span>
-                </button>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  {isSelected && (
-                    <button
-                      type="button"
-                      onClick={(e) => handleRefresh(e, section.id)}
-                      disabled={isSyncing}
-                      className="hit-slop p-1.5 rounded-lg text-gray-400 hover:text-decidarr-primary hover:bg-decidarr-dark/50 transition-colors disabled:opacity-50"
-                      title="Refresh library"
-                      aria-label={`Refresh ${section.title}`}
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                      </svg>
-                    </button>
-                  )}
-                  {isSyncing ? (
-                    <LoadingSpinner size="sm" />
-                  ) : isSelected ? (
-                    <span className="text-decidarr-primary" aria-hidden="true">✓</span>
-                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => handleToggle(section.id)}
+                    className="flex flex-1 items-center gap-3 min-w-0 self-stretch -my-3 -ml-3 py-3 pl-3 min-h-[44px] text-left"
+                    aria-pressed={isSelected}
+                  >
+                    <span className="text-2xl flex-shrink-0">{section.type === 'movie' ? '🎬' : '📺'}</span>
+                    <span className="min-w-0 font-medium text-white [overflow-wrap:anywhere]">{section.title}</span>
+                  </button>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    {isSelected && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleRefresh(e, section.id)}
+                        disabled={isSyncing}
+                        className="hit-slop p-1.5 rounded-lg text-gray-400 hover:text-decidarr-primary hover:bg-decidarr-dark/50 transition-colors disabled:opacity-50"
+                        title="Refresh library"
+                        aria-label={`Refresh ${section.title}`}
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                      </button>
+                    )}
+                    {isSyncing ? (
+                      <LoadingSpinner size="sm" />
+                    ) : isSelected ? (
+                      <span className="text-decidarr-primary" aria-hidden="true">✓</span>
+                    ) : null}
+                  </div>
                 </div>
+                {syncError && (
+                  <div role="alert" className="mt-1 px-1 text-sm text-decidarr-error [overflow-wrap:anywhere]">
+                    <p>
+                      Could not sync {section.title}: {syncError.message}
+                    </p>
+                    {syncError.signIn && (
+                      <button
+                        type="button"
+                        onClick={logout}
+                        className="touch-target mt-1 px-4 bg-decidarr-primary text-decidarr-dark font-medium rounded-lg hover:opacity-90 transition-opacity"
+                      >
+                        Sign in again
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })
