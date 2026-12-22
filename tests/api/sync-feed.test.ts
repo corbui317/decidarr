@@ -151,6 +151,16 @@ describe('sync change feed', () => {
     await expectResync(issued.nextCursor);
   });
 
+  it('pages through changes older than the retention period when read from the start', async () => {
+    const past = new Date(Date.now() - (SYNC_CHANGE_RETENTION_DAYS + 1) * 24 * 60 * 60 * 1000);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(past);
+    for (const id of ['a', 'b', 'c']) await emitSyncChange(user._id, 'watched', id, 'delete', null);
+    vi.useRealTimers();
+
+    expect(await readAll(undefined, 1)).toEqual(['a', 'b', 'c']);
+  });
+
   it('keeps serving a person whose latest change is older than the retention period', async () => {
     const past = new Date(Date.now() - (SYNC_CHANGE_RETENTION_DAYS + 1) * 24 * 60 * 60 * 1000);
     vi.useFakeTimers({ toFake: ['Date'] });

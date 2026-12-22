@@ -27,14 +27,15 @@ export default function SettingsScreen() {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  /** Unsaved choices stay on screen: a later sync must not put the cached ones back. */
-  const edited = useRef(false);
+  /** The person's choice while the cache does not hold it yet: a sync must not put the old one back. */
+  const chosen = useRef<string[] | null>(null);
 
   const handleFailure = useCallback(
     (err: unknown, show: (message: string) => void) => {
       if (requiresSignIn(err)) {
         Alert.alert('Sign in again', (err as Error).message);
-        auth.endSession();
+        // Signing out keeps the local cache and takes the user to the sign-in screen.
+        void auth.logout(false);
         return;
       }
       show((err as Error).message);
@@ -44,8 +45,11 @@ export default function SettingsScreen() {
 
   const loadLibraries = useCallback(async () => {
     const prefs = await getCachedPreferences();
-    if (prefs?.selectedLibraries && !edited.current) {
-      setSelected(prefs.selectedLibraries as string[]);
+    const cached = prefs?.selectedLibraries as string[] | undefined;
+    if (cached) {
+      const mine = chosen.current;
+      if (!mine) setSelected(cached);
+      else if (mine.length === cached.length && mine.every((id) => cached.includes(id))) chosen.current = null;
     }
 
     if (!auth.isOnline) return;
@@ -73,10 +77,9 @@ export default function SettingsScreen() {
   }
 
   const toggleLibrary = (id: string) => {
-    edited.current = true;
-    setSelected((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
+    const next = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
+    chosen.current = next;
+    setSelected(next);
   };
 
   const saveLibraries = async () => {
@@ -93,7 +96,6 @@ export default function SettingsScreen() {
       return;
     }
     await sync.syncNow();
-    edited.current = false;
     Alert.alert('Saved', 'Library selection updated.');
   };
 

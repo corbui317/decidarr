@@ -61,7 +61,7 @@ describe('mobile Settings libraries', () => {
     vi.clearAllMocks();
     api.getSections.mockResolvedValue({ sections });
     api.updatePreferences.mockResolvedValue({});
-    app.auth = { user: { username: 'friend' }, isOnline: true, endSession: vi.fn(), getValidAccessToken: async () => 'token' };
+    app.auth = { user: { username: 'friend' }, isOnline: true, logout: vi.fn() };
     app.sync = { state: 'ready_online', lastSyncAt: null, pendingCount: 0, syncNow: vi.fn(async () => {}) };
   });
   afterEach(cleanup);
@@ -95,6 +95,23 @@ describe('mobile Settings libraries', () => {
     expect(checked('Series')).toBe('true');
   });
 
+  it('keeps a saved selection on screen while the cache still holds the old one', async () => {
+    const view = render(show());
+    await screen.findByRole('button', { name: 'Series' });
+
+    press('Series');
+    save();
+    await vi.waitFor(() => expect(alert).toHaveBeenCalled());
+    // The sync after the save failed, and a later event reloads the screen.
+    app.auth = { ...app.auth, isOnline: false };
+    view.rerender(show());
+    app.auth = { ...app.auth, isOnline: true };
+    view.rerender(show());
+    await vi.waitFor(() => expect(api.getSections).toHaveBeenCalledTimes(2));
+
+    expect(checked('Series')).toBe('true');
+  });
+
   it('shows a failed load with a way to retry', async () => {
     api.getSections.mockImplementationOnce(() => fail(502, 'Plex is unreachable'));
     render(show());
@@ -114,6 +131,6 @@ describe('mobile Settings libraries', () => {
       save();
     }
 
-    await vi.waitFor(() => expect(app.auth.endSession).toHaveBeenCalled());
+    await vi.waitFor(() => expect(app.auth.logout).toHaveBeenCalledWith(false));
   });
 });

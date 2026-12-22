@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 import { syncApi } from '@/api/client';
 import { useAuth } from '@/auth/AuthProvider';
 import { getSyncState, saveBootstrapData, setSyncState } from '@/db/database';
@@ -46,6 +47,14 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void engine.setOnline(auth.isOnline);
   }, [engine, auth.isOnline]);
+
+  // Opening the app again is a reason to sync, as starting it is.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void engine.syncNow();
+    });
+    return () => subscription.remove();
+  }, [engine]);
 
   const userId = auth.user?.id;
   useEffect(() => {

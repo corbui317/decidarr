@@ -46,12 +46,14 @@ async function latestCursor(userId: Types.ObjectId): Promise<string> {
 }
 
 /** The number to read after; refuses a cursor this feed did not issue or can no longer serve. */
-async function seqAfter(userId: Types.ObjectId, cursor: string): Promise<number> {
+async function readCursor(userId: Types.ObjectId, cursor: string): Promise<{ after: number; issuedAt: Date }> {
   const match = /^(\d+)\.(\d+)$/.exec(cursor);
   const retentionCutoff = Date.now() - SYNC_CHANGE_RETENTION_DAYS * 24 * 60 * 60 * 1000;
   if (match && Number(match[2]) >= retentionCutoff) {
     const seq = Number(match[1]);
-    if (seq === 0 || (await SyncChangeModel.exists({ userId, seq }))) return seq;
+    if (seq === 0 || (await SyncChangeModel.exists({ userId, seq }))) {
+      return { after: seq, issuedAt: new Date(Number(match[2])) };
+    }
   }
   throw new DomainError('FULL_RESYNC_REQUIRED');
 }
@@ -85,7 +87,8 @@ export async function getChanges(
   cursor: string | null,
   limit: number
 ): Promise<{ changes: SyncChange[]; nextCursor: string; hasMore: boolean }> {
-  const after = cursor === null ? 0 : await seqAfter(userId, cursor);
+  const { after, issuedAt } =
+    cursor === null ? { after: 0, issuedAt: new Date() } : await readCursor(userId, cursor);
 
   const docs = await SyncChangeModel.find({ userId, seq: { $gt: after } })
     .sort({ seq: 1 })
@@ -110,7 +113,11 @@ export async function getChanges(
   );
 
   const last = page[page.length - 1];
-  const nextCursor = cursorAt(last?.seq ?? after, hasMore ? last.changedAt : undefined);
+  // Part way through, what is left is newer than both the last change sent and the cursor read.
+  const nextCursor = cursorAt(
+    last?.seq ?? after,
+    hasMore ? new Date(Math.max(last.changedAt.getTime(), issuedAt.getTime())) : undefined
+  );
 
   return { changes, nextCursor, hasMore };
 }

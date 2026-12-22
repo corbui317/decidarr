@@ -17,6 +17,15 @@ const auth = vi.hoisted(() => ({
   current: {} as Record<string, unknown>,
 }));
 
+const appState = vi.hoisted(() => ({ change: (_next: string) => {} }));
+vi.mock('react-native', () => ({
+  AppState: {
+    addEventListener: (_event: string, listener: (next: string) => void) => {
+      appState.change = listener;
+      return { remove: () => {} };
+    },
+  },
+}));
 vi.mock('@/api/client', () => ({ syncApi: server }));
 vi.mock('@/auth/AuthProvider', () => ({ useAuth: () => auth.current }));
 vi.mock('@/db/database', () => {
@@ -87,6 +96,17 @@ describe('SyncProvider', () => {
     await sync.syncNow();
     await wait(200);
     expect(server.changes).toHaveBeenCalledTimes(2);
+  });
+
+  it('syncs once when the app is opened again', async () => {
+    render(app());
+    await wait(100);
+
+    appState.change('background');
+    appState.change('active');
+    await wait(100);
+
+    expect(server.changes).toHaveBeenCalledTimes(1);
   });
 
   it('ends the session when the server refuses a sync', async () => {
