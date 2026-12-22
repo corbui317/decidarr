@@ -13,7 +13,8 @@ import { assertSafeServiceUrl } from './security/service-url';
 import { createLogger } from './logger';
 import type { SignInFailureCode } from './auth-errors';
 import { encryptSecret } from './secrets';
-import { bindUpgradedAdmin } from './migrate';
+import { startingPreferences } from './user-data/preferences';
+import { bindUpgradedAdmin } from './upgraded-admin';
 
 const logger = createLogger('SignIn');
 
@@ -161,13 +162,7 @@ export async function signIn(
       isAdmin,
       isApproved,
       sessionVersion: 0,
-      preferences: {
-        theme: settings.uiPreferences?.theme || 'dark',
-        defaultMediaType: settings.uiPreferences?.defaultMediaType || 'movie',
-        tvSelectionMode: settings.uiPreferences?.tvSelectionMode || 'show',
-        animationStyle: settings.uiPreferences?.animationStyle || 'slots',
-        animationSpeed: settings.uiPreferences?.animationSpeed || 'normal',
-      },
+      preferences: startingPreferences(settings.uiPreferences),
     });
   } else {
     user.plexUsername = plexUser.username;
