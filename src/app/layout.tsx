@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { AppProvider } from '@/context/AppContext';
+import { PreferencesProvider } from '@/context/PreferencesContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import ErrorLogger from '@/components/ErrorLogger';
@@ -45,17 +46,28 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" data-theme="dark">
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
+      <head>
+        {/* Puts this browser's last theme on the first paint, before React has loaded. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('decidarr-theme');if(t)document.documentElement.setAttribute('data-theme',t)}catch(e){}",
+          }}
+        />
+      </head>
       <body className={`${inter.className} bg-decidarr-dark safe-area-padding`}>
         <MotionProvider>
           <ErrorBoundary>
             <AppProvider>
               <AuthProvider>
-                <ThemeProvider>
-                  <ErrorLogger />
-                  <PwaRegistration />
-                  {children}
-                </ThemeProvider>
+                <PreferencesProvider>
+                  <ThemeProvider>
+                    <ErrorLogger />
+                    <PwaRegistration />
+                    {children}
+                  </ThemeProvider>
+                </PreferencesProvider>
               </AuthProvider>
             </AppProvider>
           </ErrorBoundary>

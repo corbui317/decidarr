@@ -2,9 +2,12 @@
 
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
 import { settingsApi, authApi, onAuthError, isAuthError, AuthUser } from '@/lib/api';
+import type { PreferenceContract } from '@decidarr/api-contracts';
 
 interface AuthContextType {
   user: AuthUser | null;
+  /** As the signed-in user reply carried them. Read current values from PreferencesContext. */
+  preferences: PreferenceContract | null;
   loading: boolean;
   /** The first check keeps failing for a reason other than a refused Session; `loading` stays true. */
   unreachable: boolean;
@@ -27,6 +30,7 @@ interface AuthProviderProps {
 
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [preferences, setPreferences] = useState<PreferenceContract | null>(null);
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +49,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       } else {
         const me = await authApi.getCurrentUser();
         setUser(me.user);
+        setPreferences(me.preferences);
         setExpiresAt(me.expiresAt);
       }
     } catch (err) {
@@ -155,7 +160,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setUser(authUser);
     setExpiresAt(sessionExpiresAt);
     setError(null);
-  }, []);
+    // The sign-in reply carries no preferences: drop any earlier person's and load these.
+    setPreferences(null);
+    checkAuth();
+  }, [checkAuth]);
 
   const logout = useCallback(async () => {
     try {
@@ -172,6 +180,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const value = useMemo(
     () => ({
       user,
+      preferences: user ? preferences : null,
       loading,
       unreachable: failures > 0,
       error,
@@ -181,7 +190,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isAuthenticated: !!user,
       isAdmin: !!user?.isAdmin,
     }),
-    [user, loading, failures, error, login, logout, setAuthenticatedUser]
+    [user, preferences, loading, failures, error, login, logout, setAuthenticatedUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

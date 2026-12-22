@@ -1,10 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import {
   AnimationStyle,
   AnimationSpeed,
-  userPreferencesApi,
   spinHistoryApi,
 } from '@/lib/api';
 import {
@@ -12,71 +11,59 @@ import {
   ANIMATION_SPEED_LABELS,
 } from '@/components/animations';
 import { THEME_CONFIG, AppTheme, useTheme } from '@/context/ThemeContext';
-import type { MediaType, TvSelectionMode } from '@decidarr/api-contracts';
+import { usePreferences } from '@/context/PreferencesContext';
+import type { MediaType, TvSelectionMode, PreferenceContract } from '@decidarr/api-contracts';
 import LoadingSpinner from '@/components/LoadingSpinner';
 import { inputClass, inputStyle, labelClass } from './shared';
 
+/** What the form shows for these preferences, with a default for whatever was never saved. */
+function formValues(preferences: PreferenceContract, currentTheme: AppTheme) {
+  return {
+    theme: preferences.theme ?? currentTheme,
+    defaultMediaType: preferences.defaultMediaType ?? 'movie',
+    tvSelectionMode: preferences.tvSelectionMode ?? 'show',
+    animationStyle: preferences.animationStyle ?? 'slots',
+    animationSpeed: preferences.animationSpeed ?? 'normal',
+    // Optional in the contract only for older mobile clients; this server always sends it.
+    spinHistory: preferences.spinHistory ?? { enabled: true, retentionLimit: 50, storeFilterSnapshot: true },
+  };
+}
+
 export default function AppearanceTab() {
-  const { theme: currentTheme, saveTheme } = useTheme();
-  const [loading, setLoading] = useState(true);
+  const { preferences } = usePreferences();
+
+  // The form starts from the current values, so it waits for them.
+  if (!preferences) {
+    return (
+      <div id="tab-panel-appearance" role="tabpanel" className="flex justify-center py-8">
+        <LoadingSpinner />
+      </div>
+    );
+  }
+  return <AppearanceForm preferences={preferences} />;
+}
+
+function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
+  const { theme: currentTheme } = useTheme();
+  const { save } = usePreferences();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const [selectedTheme, setSelectedTheme] = useState<AppTheme>(currentTheme);
-  const [defaultMediaType, setDefaultMediaType] = useState<MediaType>('movie');
-  const [tvSelectionMode, setTvSelectionMode] = useState<TvSelectionMode>('show');
-  const [animationStyle, setAnimationStyle] = useState<AnimationStyle>('slots');
-  const [animationSpeed, setAnimationSpeed] = useState<AnimationSpeed>('normal');
+  const initial = formValues(preferences, currentTheme);
+  const [selectedTheme, setSelectedTheme] = useState<AppTheme>(initial.theme);
+  const [defaultMediaType, setDefaultMediaType] = useState<MediaType>(initial.defaultMediaType);
+  const [tvSelectionMode, setTvSelectionMode] = useState<TvSelectionMode>(initial.tvSelectionMode);
+  const [animationStyle, setAnimationStyle] = useState<AnimationStyle>(initial.animationStyle);
+  const [animationSpeed, setAnimationSpeed] = useState<AnimationSpeed>(initial.animationSpeed);
 
-  const [spinHistoryEnabled, setSpinHistoryEnabled] = useState(true);
-  const [spinHistoryRetention, setSpinHistoryRetention] = useState(50);
-  const [spinHistoryStoreSnapshots, setSpinHistoryStoreSnapshots] = useState(true);
+  const [spinHistoryEnabled, setSpinHistoryEnabled] = useState(initial.spinHistory.enabled);
+  const [spinHistoryRetention, setSpinHistoryRetention] = useState(initial.spinHistory.retentionLimit);
+  const [spinHistoryStoreSnapshots, setSpinHistoryStoreSnapshots] = useState(
+    initial.spinHistory.storeFilterSnapshot
+  );
   const [clearingHistory, setClearingHistory] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
-
-  useEffect(() => {
-    // A superseded load (the effect runs twice in dev) must not overwrite a choice made since.
-    let stale = false;
-    const loadData = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        const prefs = await userPreferencesApi.get();
-        if (stale) return;
-
-        if (prefs.preferences.theme) {
-          setSelectedTheme(prefs.preferences.theme as AppTheme);
-        }
-        if (prefs.preferences.defaultMediaType) {
-          setDefaultMediaType(prefs.preferences.defaultMediaType);
-        }
-        if (prefs.preferences.tvSelectionMode) {
-          setTvSelectionMode(prefs.preferences.tvSelectionMode);
-        }
-        setAnimationStyle(prefs.preferences.animationStyle ?? 'slots');
-        setAnimationSpeed(prefs.preferences.animationSpeed ?? 'normal');
-
-        const spinHistory = prefs.spinHistory ?? prefs.preferences.spinHistory;
-        if (spinHistory) {
-          setSpinHistoryEnabled(spinHistory.enabled);
-          setSpinHistoryRetention(spinHistory.retentionLimit);
-          setSpinHistoryStoreSnapshots(spinHistory.storeFilterSnapshot);
-        }
-      } catch (err) {
-        if (stale) return;
-        const message = err instanceof Error ? err.message : 'Failed to load preferences';
-        setError(message);
-      } finally {
-        if (!stale) setLoading(false);
-      }
-    };
-
-    loadData();
-    return () => {
-      stale = true;
-    };
-  }, []);
 
   const handleSave = useCallback(async () => {
     setSaving(true);
@@ -84,22 +71,30 @@ export default function AppearanceTab() {
     setSuccess(null);
 
     try {
-      const { preferences } = await userPreferencesApi.update({
+      const before = formValues(preferences, currentTheme);
+      const chosen = {
         theme: selectedTheme,
         defaultMediaType,
         tvSelectionMode,
         animationStyle,
         animationSpeed,
-        spinHistory: {
+      };
+      // Only what was changed here is sent.
+      const changes: Parameters<typeof save>[0] = Object.fromEntries(
+        Object.entries(chosen).filter(([key, value]) => before[key as keyof typeof chosen] !== value)
+      );
+      if (
+        spinHistoryEnabled !== before.spinHistory.enabled ||
+        spinHistoryRetention !== before.spinHistory.retentionLimit ||
+        spinHistoryStoreSnapshots !== before.spinHistory.storeFilterSnapshot
+      ) {
+        changes.spinHistory = {
           enabled: spinHistoryEnabled,
           retentionLimit: spinHistoryRetention,
           storeFilterSnapshot: spinHistoryStoreSnapshots,
-        },
-      });
-      // The dashboard applies what the server stored, even if the theme write below fails.
-      window.dispatchEvent(new CustomEvent('decidarr:preferences-updated', { detail: preferences }));
-
-      await saveTheme(selectedTheme);
+        };
+      }
+      await save(changes);
       setSuccess('Preferences saved successfully');
       setTimeout(() => setSuccess(null), 3000);
     } catch (err) {
@@ -117,7 +112,9 @@ export default function AppearanceTab() {
     spinHistoryEnabled,
     spinHistoryRetention,
     spinHistoryStoreSnapshots,
-    saveTheme,
+    preferences,
+    currentTheme,
+    save,
   ]);
 
   const handleClearSpinHistory = useCallback(async () => {
@@ -136,14 +133,6 @@ export default function AppearanceTab() {
       setClearingHistory(false);
     }
   }, []);
-
-  if (loading) {
-    return (
-      <div id="tab-panel-appearance" role="tabpanel" className="flex justify-center py-8">
-        <LoadingSpinner />
-      </div>
-    );
-  }
 
   return (
     <div id="tab-panel-appearance" role="tabpanel" className="space-y-6">

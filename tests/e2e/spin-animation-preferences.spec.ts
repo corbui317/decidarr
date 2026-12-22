@@ -113,6 +113,27 @@ test.describe('Saved spin animation preferences', () => {
     }
   });
 
+  test('a saved default media type changes the dashboard at once', async ({ page }) => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByLabel('Default Media Type').selectOption('show');
+    await page.getByRole('button', { name: 'Save Preferences' }).click();
+    await expect(page.getByText('Preferences saved successfully')).toBeVisible();
+    await closeSettings(page);
+    await expect(page.getByRole('group', { name: 'Movies' })).toBeHidden();
+    await expect(spinButton(page)).toBeDisabled();
+  });
+
+  test('the saved theme is on the page before the app has loaded', async ({ page }) => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: /Vegas Casino/ }).click();
+    await page.getByRole('button', { name: 'Save Preferences' }).click();
+    await expect(page.getByText('Preferences saved successfully')).toBeVisible();
+    // Without the app's scripts, only the inline one can apply it.
+    await page.route('**/_next/**/*.js*', (route) => route.abort());
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'vegas');
+  });
+
   test('closing Settings without saving keeps the saved style', async ({ page }) => {
     await save(page, { style: 'Wheel of Fortune' });
     await chooseInSettings(page, { style: 'Roulette Wheel' });
@@ -146,7 +167,7 @@ test.describe('Saved spin animation preferences', () => {
       });
       await page.reload();
       // Nothing on screen shows that the preferences arrived; an idle network means every
-      // /api/auth/me reply, including the dashboard's, is in.
+      // /api/auth/me reply, is in.
       await page.waitForLoadState('networkidle');
       await selectMovies(page);
 

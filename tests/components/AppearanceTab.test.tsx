@@ -5,52 +5,31 @@ import AppearanceTab from '@/components/settings/AppearanceTab';
 
 // Mock the API
 vi.mock('@/lib/api', () => ({
-  userPreferencesApi: {
-    get: vi.fn().mockResolvedValue({
-      preferences: {
-        theme: 'dark',
-        defaultMediaType: 'movie',
-        tvSelectionMode: 'show',
-        animationStyle: 'slots',
-        animationSpeed: 'normal',
-        filters: {},
-      },
-      spinHistory: {
-        enabled: true,
-        retentionLimit: 50,
-        storeFilterSnapshot: true,
-      },
-    }),
-    update: vi.fn().mockResolvedValue({
-      success: true,
-      preferences: {
-        theme: 'light',
-        defaultMediaType: 'show',
-        tvSelectionMode: 'show',
-        animationStyle: 'slots',
-        animationSpeed: 'normal',
-        filters: {},
-      },
-    }),
-  },
   spinHistoryApi: {
-    clearHistory: vi.fn().mockResolvedValue({ success: true }),
+    clearAll: vi.fn().mockResolvedValue({ success: true }),
   },
   settingsApi: {
     getSettings: vi.fn(),
     updateSettings: vi.fn(),
   },
-  AnimationStyle: 'slots',
-  AnimationSpeed: 'normal',
+}));
+
+const save = vi.fn().mockResolvedValue(undefined);
+const preferences = {
+  theme: 'dark',
+  defaultMediaType: 'movie',
+  tvSelectionMode: 'show',
+  animationStyle: 'slots',
+  animationSpeed: 'normal',
+  spinHistory: { enabled: true, retentionLimit: 50, storeFilterSnapshot: true },
+};
+vi.mock('@/context/PreferencesContext', () => ({
+  usePreferences: () => ({ preferences, save }),
 }));
 
 // Mock ThemeContext
 vi.mock('@/context/ThemeContext', () => ({
-  useTheme: () => ({
-    theme: 'dark',
-    setTheme: vi.fn(),
-    saveTheme: vi.fn(),
-  }),
+  useTheme: () => ({ theme: 'dark' }),
   THEME_CONFIG: {
     dark: {
       label: 'Dark',
@@ -71,17 +50,11 @@ describe('AppearanceTab - Independent State', () => {
     vi.clearAllMocks();
   });
 
-  it('loads its own data and saves independently', async () => {
+  it('shows the current preferences and saves them', async () => {
     const user = userEvent.setup();
-    const { userPreferencesApi } = await import('@/lib/api');
 
-    // Tab should load its own data
+    // Tab shows the current preferences
     render(<AppearanceTab />);
-
-    // Wait for data to load
-    await waitFor(() => {
-      expect(userPreferencesApi.get).toHaveBeenCalled();
-    });
 
     // Should show the form after loading
     await waitFor(() => {
@@ -96,9 +69,9 @@ describe('AppearanceTab - Independent State', () => {
     const saveButton = screen.getByRole('button', { name: /Save Preferences/i });
     await user.click(saveButton);
 
-    // Should save through API
+    // Should save through the preferences module
     await waitFor(() => {
-      expect(userPreferencesApi.update).toHaveBeenCalled();
+      expect(save).toHaveBeenCalled();
     });
 
     // Should show success message
@@ -109,13 +82,9 @@ describe('AppearanceTab - Independent State', () => {
 
   it('saves independently without affecting other tabs', async () => {
     const user = userEvent.setup();
-    const { userPreferencesApi, settingsApi } = await import('@/lib/api');
+    const { settingsApi } = await import('@/lib/api');
 
     render(<AppearanceTab />);
-
-    await waitFor(() => {
-      expect(userPreferencesApi.get).toHaveBeenCalled();
-    });
 
     // Wait for form to render
     await waitFor(() => {
@@ -132,7 +101,7 @@ describe('AppearanceTab - Independent State', () => {
 
     // Should only update user preferences, not touch admin settings
     await waitFor(() => {
-      expect(userPreferencesApi.update).toHaveBeenCalledWith(
+      expect(save).toHaveBeenCalledWith(
         expect.objectContaining({
           defaultMediaType: 'show',
         })
