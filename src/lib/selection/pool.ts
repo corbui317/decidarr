@@ -5,6 +5,7 @@
  * list, so the count shown is always the number of items Spin can pick. Items come only from
  * the library item store, which already limits them to what this user's own Plex view shows.
  */
+import { overseerrConfig } from '@/lib/integration-settings';
 import type { DataStats, FilterBreakdown, Filters, MediaType } from '@decidarr/api-contracts';
 import { EMPTY_DATA_STATS } from '@decidarr/api-contracts';
 import { getAccessibleLibraryIds } from '@/lib/auth';
@@ -265,7 +266,7 @@ export async function loadPool(session: Session, { libraryIds, mediaType, filter
     filters,
     watchedIds,
     collectionItemIds,
-    overseerrFilterEnabled: !!settings.overseerrFilterEnabled,
+    overseerrFilterEnabled: overseerrConfig(settings).filterEnabled,
     dataStats,
   }).filter((predicate) => predicate.active);
   const matching = items.filter((item) => active.every((predicate) => predicate.keep(item)));

@@ -1,4 +1,5 @@
 import { route } from '@/lib/request/route';
+import { tmdbApiKey } from '@/lib/integration-settings';
 import { errorReply } from '@/lib/request/reply';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { PlexService } from '@/lib/services/plex';
@@ -36,9 +37,9 @@ export const POST = route(
     const playLinks = plexService.buildPlayLinks(picked.plexId);
 
     let tmdb: TmdbMatch | null = null;
-    const tmdbApiKey = settings.getDecryptedTmdbKey();
-    if (tmdbApiKey) {
-      const match = await new TMDbService(tmdbApiKey).matchPlexItem(fullDetails.title, fullDetails.year, mediaType);
+    const apiKey = tmdbApiKey(settings);
+    if (apiKey) {
+      const match = await new TMDbService(apiKey).matchPlexItem(fullDetails.title, fullDetails.year, mediaType);
       tmdb = match && { voteAverage: match.voteAverage, overview: match.overview };
     }
 

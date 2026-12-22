@@ -1,4 +1,5 @@
 import { tautulliSyncResponseSchema } from '@decidarr/api-contracts';
+import { tautulliConfig } from '@/lib/integration-settings';
 import { route } from '@/lib/request/route';
 import { DomainError } from '@/lib/request/errors';
 import { getOrCreateSettings } from '@/lib/models/Settings';
@@ -12,18 +13,19 @@ const logger = createLogger('API:TautulliSync');
 export const POST = route({ access: 'user', response: tautulliSyncResponseSchema }, async ({ session, reply }) => {
   const settings = await getOrCreateSettings();
 
-  if (!settings.tautulliEnabled) {
+  const tautulli = tautulliConfig(settings);
+  if (!tautulli.enabled) {
     throw new DomainError('VALIDATION_FAILED', 'Tautulli sync is not enabled');
   }
 
-  if (!settings.tautulliUrl) {
+  if (!tautulli.url) {
     throw new DomainError(
       'VALIDATION_FAILED',
       'Tautulli URL is not configured. Save your Tautulli URL in settings first.'
     );
   }
 
-  const apiKey = settings.getDecryptedTautulliKey();
+  const { apiKey } = tautulli;
   if (!apiKey) {
     throw new DomainError('VALIDATION_FAILED', 'Tautulli API key not configured');
   }
@@ -33,10 +35,10 @@ export const POST = route({ access: 'user', response: tautulliSyncResponseSchema
     throw new DomainError('INTERNAL');
   }
 
-  const service = new TautulliService(settings.tautulliUrl, apiKey);
+  const service = new TautulliService(tautulli.url, apiKey);
   const connectionTest = await service.testConnection();
   if (!connectionTest.success) {
-    logger.warn('Cannot reach Tautulli', { tautulliUrl: settings.tautulliUrl, error: connectionTest.error });
+    logger.warn('Cannot reach Tautulli', { tautulliUrl: tautulli.url, error: connectionTest.error });
     throw new DomainError('INTEGRATION_UNAVAILABLE');
   }
 

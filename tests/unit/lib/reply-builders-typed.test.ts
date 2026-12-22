@@ -10,7 +10,7 @@ import type {
   SyncMutationBatchResponse,
 } from '@decidarr/api-contracts';
 import type { Json } from '@/lib/request/reply';
-import type { settingsResponseBody } from '@/lib/routes/settings-response';
+import type { settingsResponseBody } from '@/lib/integration-settings';
 import type { toSpinHistoryEntryResponse } from '@/lib/routes/spin-history-entry';
 import type { applyMutations, buildBootstrap } from '@/lib/sync/service';
 import type { toAuthUser } from '@/lib/sign-in';

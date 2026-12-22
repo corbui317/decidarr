@@ -1,5 +1,4 @@
 import { cookies } from 'next/headers';
-import { connectDB } from './db';
 import { getOrCreateSettings, ISettings } from './models/Settings';
 import { IUser, User } from './models/User';
 import { deriveKey } from './secrets';
@@ -188,43 +187,4 @@ export async function getAccessibleLibraryIds(
   });
 
   return filterRequestedLibraryIds(allowedIds, requestedIds);
-}
-
-export async function getOverseerrConfig(): Promise<{
-  url: string | null;
-  apiKey: string | null;
-  filterEnabled: boolean;
-  configured: boolean;
-  lastSyncOk: boolean;
-}> {
-  try {
-    await connectDB();
-    const settings = await getOrCreateSettings();
-    const apiKey = settings.getDecryptedOverseerrKey();
-    const url = settings.overseerrUrl || null;
-    return {
-      url,
-      apiKey,
-      filterEnabled: settings.overseerrFilterEnabled ?? false,
-      configured: !!(url && apiKey),
-      lastSyncOk: settings.overseerrLastSyncOk ?? true,
-    };
-  } catch {
-    return {
-      url: null,
-      apiKey: null,
-      filterEnabled: false,
-      configured: false,
-      lastSyncOk: true,
-    };
-  }
-}
-
-export function normalizeUrl(url: string): string {
-  if (!url) return url;
-  const trimmed = url.trim();
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-    return trimmed.replace(/\/+$/, '');
-  }
-  return `http://${trimmed}`.replace(/\/+$/, '');
 }

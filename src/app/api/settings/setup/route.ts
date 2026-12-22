@@ -1,6 +1,7 @@
 import { settingsSetupBodySchema, settingsSetupResponseSchema } from '@decidarr/api-contracts';
 import { route, requireAdminSession } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
+import { applyIntegrationUpdate } from '@/lib/integration-settings';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 
 /** Save optional TMDB key after OAuth setup, or update integration keys during admin reconfigure */
@@ -13,7 +14,7 @@ export const POST = route(
     if (settings.setupComplete) {
       await requireAdminSession(request);
       if (tmdbApiKey) {
-        settings.tmdbApiKey = tmdbApiKey;
+        await applyIntegrationUpdate(settings, { tmdb: { apiKey: tmdbApiKey } });
         await settings.save();
       }
       return reply({ success: true, message: 'Settings updated' });

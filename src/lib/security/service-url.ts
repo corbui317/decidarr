@@ -1,4 +1,3 @@
-import { normalizeUrl } from '@/lib/auth';
 import { resolveHost } from '@/lib/integrations/client';
 import { isAddressAllowed, normalizeIp, serviceUrlPolicy, type UrlPolicy } from '@/lib/integrations/url-policy';
 
@@ -6,6 +5,15 @@ export interface SafeUrlResult {
   valid: boolean;
   normalized?: string;
   error?: string;
+}
+
+export function normalizeUrl(url: string): string {
+  if (!url) return url;
+  const trimmed = url.trim();
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed.replace(/\/+$/, '');
+  }
+  return `http://${trimmed}`.replace(/\/+$/, '');
 }
 
 /**

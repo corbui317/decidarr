@@ -1,7 +1,7 @@
 import { overseerrStatusResponseSchema } from '@decidarr/api-contracts';
 import { route } from '@/lib/request/route';
 import { getOrCreateSettings } from '@/lib/models/Settings';
-import { getOverseerrConfig } from '@/lib/auth';
+import { overseerrConfig, overseerrStatusWarning } from '@/lib/integration-settings';
 import { OverseerrService } from '@/lib/services/overseerr';
 import { createLogger } from '@/lib/logger';
 
@@ -11,8 +11,8 @@ export const dynamic = 'force-dynamic';
 const logger = createLogger('API:OverseerrStatus');
 
 export const GET = route({ access: 'user', response: overseerrStatusResponseSchema }, async ({ reply }) => {
-  const config = await getOverseerrConfig();
   const settings = await getOrCreateSettings();
+  const config = overseerrConfig(settings);
 
   if (!config.configured) {
     return reply({
@@ -37,19 +37,12 @@ export const GET = route({ access: 'user', response: overseerrStatusResponseSche
     }
   }
 
-  const warning =
-    config.filterEnabled && !reachable
-      ? 'Overseerr is unavailable. Using the last cached availability data.'
-      : !config.lastSyncOk
-        ? 'The last Overseerr sync failed. Using the last cached availability data.'
-        : null;
-
   return reply({
     configured: true,
     reachable,
     filterEnabled: config.filterEnabled,
-    lastSyncAt: settings.overseerrLastSyncAt || null,
-    lastSyncOk: settings.overseerrLastSyncOk ?? true,
-    warning,
+    lastSyncAt: config.lastSyncAt,
+    lastSyncOk: config.lastSyncOk,
+    warning: overseerrStatusWarning(settings, reachable),
   });
 });
