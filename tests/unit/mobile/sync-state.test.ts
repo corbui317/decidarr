@@ -6,6 +6,7 @@ describe('mobile sync state helpers', () => {
     expect(canSpin('ready_online', true)).toBe(true);
     expect(canSpin('ready_offline', false)).toBe(false);
     expect(canSpin('syncing', true)).toBe(true);
+    expect(canSpin('conflict', true)).toBe(true);
     expect(canSpin('signed_out', true)).toBe(false);
   });
 
