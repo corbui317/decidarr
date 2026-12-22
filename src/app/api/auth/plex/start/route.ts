@@ -10,8 +10,8 @@ import {
   OAUTH_PIN_COOKIE,
   OAUTH_PIN_CODE_COOKIE,
   getOAuthCookieOptions,
-  isPlexUnavailable,
 } from '@/lib/services/plex-oauth';
+import { plexFailureReply } from '@/lib/routes/plex-failure-reply';
 import { createLogger } from '@/lib/logger';
 import { assertSetupSecretAllowed, isCorrectSetupSecret } from '@/lib/security/setup-secret';
 import { resolveOAuthForwardUrl } from '@/lib/security/oauth-redirect';
@@ -57,13 +57,9 @@ export const POST = route(
       logger.debug('Plex OAuth started', { pinId: pin.id });
       return reply({ authUrl, pinId: pin.id, state });
     } catch (err) {
-      const msg = (err as Error).message;
-      if (isPlexUnavailable(err)) {
-        return errorReply(503, {
-          error: 'Plex.tv is unavailable. Login is temporarily blocked. Please try again later.',
-        });
-      }
-      logger.error('Plex OAuth start failed', { error: msg });
+      const failure = plexFailureReply(err);
+      if (failure) return failure;
+      logger.error('Plex OAuth start failed', { error: (err as Error).message });
       return errorReply(500, { error: 'Failed to start Plex login' });
     }
   }

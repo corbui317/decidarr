@@ -79,6 +79,14 @@ export function isPlexUnavailable(error: unknown): boolean {
   return error instanceof IntegrationError && error.unavailable;
 }
 
+/** The PIN of a sign-in can no longer be used; only starting again helps. */
+export class PlexPinError extends Error {
+  constructor(readonly reason: 'expired' | 'invalid') {
+    super(`Plex PIN ${reason}`);
+    this.name = 'PlexPinError';
+  }
+}
+
 /** plex.tv answered with something no healthy plex.tv sends: treated as down, like a 5xx. */
 function plexTvUnavailable(message: string, status = 502): IntegrationError {
   return new IntegrationError('plex.tv', 'http_status', message, Math.max(status, 500));
@@ -140,9 +148,9 @@ export async function pollAuthPin(pinId: number, code: string): Promise<PlexPin>
       throw plexTvUnavailable(`pin poll answered ${response.status}`, response.status);
     }
     if (response.status === 404) {
-      throw new Error('PLEX_PIN_EXPIRED');
+      throw new PlexPinError('expired');
     }
-    throw new Error('PLEX_PIN_INVALID');
+    throw new PlexPinError('invalid');
   }
 
   const data = await response.json();

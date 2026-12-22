@@ -5,11 +5,12 @@ import { route } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
 import {
   pollAuthPin,
-  isPlexUnavailable,
+  PlexPinError,
   OAUTH_PIN_COOKIE,
   OAUTH_PIN_CODE_COOKIE,
   OAUTH_STATE_COOKIE,
 } from '@/lib/services/plex-oauth';
+import { plexFailureReply } from '@/lib/routes/plex-failure-reply';
 import { signIn, toAuthUser } from '@/lib/sign-in';
 import { SIGN_IN_ERRORS } from '@/lib/auth-errors';
 import { issueSessionCookie } from '@/lib/request/session';
@@ -106,22 +107,12 @@ export const GET = route(
       logger.info('Plex OAuth login complete', { username: result.user.plexUsername });
       return reply({ authorized: true, success: true, user: toAuthUser(result.user), expiresAt });
     } catch (err) {
-      const msg = (err as Error).message;
-      if (isPlexUnavailable(err)) {
-        return errorReply(503, {
-          error: 'Plex.tv is unavailable. Login is temporarily blocked. Please try again later.',
-          code: 'PLEX_UNAVAILABLE',
-        });
+      if (err instanceof PlexPinError) {
+        clearOAuthCookies(await cookies());
       }
-      if (msg === 'PLEX_PIN_EXPIRED' || msg === 'PLEX_PIN_INVALID') {
-        const cookieStore = await cookies();
-        clearOAuthCookies(cookieStore);
-        return errorReply(400, {
-          error: 'Plex authorization expired or was invalid. Please try again.',
-          code: 'PLEX_PIN_EXPIRED',
-        });
-      }
-      logger.error('Plex poll error', { error: msg });
+      const failure = plexFailureReply(err);
+      if (failure) return failure;
+      logger.error('Plex poll error', { error: (err as Error).message });
       return errorReply(500, { error: 'Login failed', code: 'LOGIN_FAILED' });
     }
   }
