@@ -12,6 +12,7 @@
  * Plex once it is older than VISIBILITY_BOUND_MS, so a restriction the Admin adds or tightens
  * applies within that bound rather than at the next library sync.
  */
+import { tmdbApiKey } from '@/lib/integration-settings';
 import type { LibraryFilterOptionsResponse, MediaType, PlexCollection } from '@decidarr/api-contracts';
 import type { ILibraryItem } from '@/lib/models/LibraryCache';
 import { getOrCreateSettings, type ISettings } from '@/lib/models/Settings';
@@ -442,8 +443,8 @@ function isDueForEnrichment(item: ILibraryItem): boolean {
  * Never-tried items go first, then the longest-untried, so successive syncs reach every item.
  */
 async function enrichWithTmdb(items: ILibraryItem[], mediaType: MediaType, settings: ISettings): Promise<void> {
-  const tmdbApiKey = settings.getDecryptedTmdbKey();
-  if (!tmdbApiKey) return;
+  const apiKey = tmdbApiKey(settings);
+  if (!apiKey) return;
 
   const itemsToEnrich = items
     .filter(isDueForEnrichment)
@@ -452,7 +453,7 @@ async function enrichWithTmdb(items: ILibraryItem[], mediaType: MediaType, setti
   if (itemsToEnrich.length === 0) return;
 
   try {
-    const enrichments = await new TMDbService(tmdbApiKey).enrichBatch(
+    const enrichments = await new TMDbService(apiKey).enrichBatch(
       itemsToEnrich.map((item) => ({
         tmdbId: item.tmdbId ? Number(item.tmdbId) : undefined,
         title: item.title,

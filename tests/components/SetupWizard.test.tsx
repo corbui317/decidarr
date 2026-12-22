@@ -61,23 +61,18 @@ describe('SetupWizard TMDB validation gate', () => {
     expect(screen.queryByRole('button', { name: /complete setup/i })).not.toBeInTheDocument();
   });
 
-  it('clears polling interval on unmount', async () => {
-    const clearIntervalSpy = vi.spyOn(global, 'clearInterval');
+  it('stops waiting for Plex when the Admin goes Back', async () => {
     const user = userEvent.setup();
-
     authApi.startPlexLogin.mockResolvedValue({ authUrl: 'https://plex.tv', state: 'state-1' });
-    authApi.pollPlexLogin.mockResolvedValue({ authorized: false });
+    authApi.pollPlexLogin.mockResolvedValue({ authorized: true, success: true, user: { username: 'testuser' } });
 
-    const { unmount } = render(<SetupWizard onComplete={vi.fn()} />);
+    render(<SetupWizard onComplete={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: /get started/i }));
     await user.click(screen.getByRole('button', { name: /sign in with plex/i }));
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    await new Promise((resolve) => setTimeout(resolve, 2500));
 
-    await waitFor(() => {
-      expect(authApi.startPlexLogin).toHaveBeenCalled();
-    });
-
-    unmount();
-    expect(clearIntervalSpy).toHaveBeenCalled();
-    clearIntervalSpy.mockRestore();
+    expect(authApi.pollPlexLogin).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /get started/i })).toBeInTheDocument();
   });
 });

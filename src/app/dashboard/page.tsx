@@ -17,7 +17,7 @@ import SpinAnimationPlayer from '@/components/SpinAnimationPlayer';
 import MovieCard from '@/components/MovieCard';
 import LibrarySelector from '@/components/LibrarySelector';
 import FilterPanel from '@/components/FilterPanel';
-import LoadingSpinner from '@/components/LoadingSpinner';
+import LoadingScreen from '@/components/LoadingScreen';
 import RecentSpins, { historyFiltersToFilters } from '@/components/RecentSpins';
 import { PlexItem } from '@/components/animations';
 import {
@@ -32,7 +32,7 @@ import { useSpinFlow } from '@/hooks/useSpinFlow';
 import { formatNumber, pluralNoun } from '@/lib/format';
 
 export default function Dashboard() {
-  const { isAuthenticated, loading: authLoading, logout } = useAuth();
+  const { isAuthenticated, loading: authLoading, unreachable, logout } = useAuth();
   const router = useRouter();
 
   const [selectedLibraries, setSelectedLibraries] = useState<string[]>([]);
@@ -189,11 +189,7 @@ export default function Dashboard() {
     selectedLibraries.length === 0 || loadingPoolCount || poolCount === 0;
 
   if (authLoading) {
-    return (
-      <div className="min-h-dvh flex items-center justify-center bg-decidarr-dark">
-        <LoadingSpinner size="lg" />
-      </div>
-    );
+    return <LoadingScreen unreachable={unreachable} />;
   }
 
   if (!isAuthenticated) {

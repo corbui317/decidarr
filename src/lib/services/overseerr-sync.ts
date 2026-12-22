@@ -1,4 +1,5 @@
 import { createLogger } from '../logger';
+import { overseerrConfig } from '@/lib/integration-settings';
 import type { ISettings } from '../models/Settings';
 import type { ILibraryItem } from '../models/LibraryCache';
 import { OverseerrService } from './overseerr';
@@ -19,8 +20,7 @@ export async function enrichWithOverseerr(
   settings: ISettings,
   existingItems?: ILibraryItem[]
 ): Promise<OverseerrSyncResult> {
-  const url = settings.overseerrUrl;
-  const apiKey = settings.getDecryptedOverseerrKey();
+  const { url, apiKey } = overseerrConfig(settings);
 
   if (!url || !apiKey) {
     return { ok: true };

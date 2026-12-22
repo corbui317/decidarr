@@ -79,6 +79,14 @@ export function isPlexUnavailable(error: unknown): boolean {
   return error instanceof IntegrationError && error.unavailable;
 }
 
+/** The PIN of a sign-in can no longer be used; only starting again helps. */
+export class PlexPinError extends Error {
+  constructor(readonly reason: 'expired' | 'invalid') {
+    super(`Plex PIN ${reason}`);
+    this.name = 'PlexPinError';
+  }
+}
+
 /** plex.tv answered with something no healthy plex.tv sends: treated as down, like a 5xx. */
 function plexTvUnavailable(message: string, status = 502): IntegrationError {
   return new IntegrationError('plex.tv', 'http_status', message, Math.max(status, 500));
@@ -140,9 +148,9 @@ export async function pollAuthPin(pinId: number, code: string): Promise<PlexPin>
       throw plexTvUnavailable(`pin poll answered ${response.status}`, response.status);
     }
     if (response.status === 404) {
-      throw new Error('PLEX_PIN_EXPIRED');
+      throw new PlexPinError('expired');
     }
-    throw new Error('PLEX_PIN_INVALID');
+    throw new PlexPinError('invalid');
   }
 
   const data = await response.json();
@@ -220,27 +228,25 @@ export async function fetchPlexServers(accountToken: string): Promise<PlexServer
   }));
 }
 
+/** Throws the IntegrationError of plex.tv when it cannot be reached or refuses the token. */
 export async function fetchPlexFriends(
   authToken: string
 ): Promise<Pick<PlexFriendUser, 'id' | 'username' | 'thumb'>[]> {
-  try {
-    const response = await (await plexTvClient(authToken)).request('/api/v2/friends');
+  const response = await (await plexTvClient(authToken)).request('/api/v2/friends');
 
-    if (!response.ok) {
-      return [];
-    }
-
-    const data = await response.json();
-    const friends = Array.isArray(data) ? data : [];
-    return friends.map((f: Record<string, unknown>) => ({
-      id: String(f.id),
-      username: (f.username || f.title) as string,
-      thumb: f.thumb as string | undefined,
-    }));
-  } catch (err) {
-    logger.warn('Failed to fetch Plex friends', { error: (err as Error).message });
-    return [];
+  if (!response.ok) {
+    throw new IntegrationError('plex.tv', 'http_status', `friends answered ${response.status}`, response.status);
   }
+
+  const data = await response.json().catch(() => null);
+  if (!Array.isArray(data)) {
+    throw plexTvUnavailable('friends response is not a list');
+  }
+  return data.map((f: Record<string, unknown>) => ({
+    id: String(f.id),
+    username: (f.username || f.title) as string,
+    thumb: f.thumb as string | undefined,
+  }));
 }
 
 export function getOAuthCookieOptions() {

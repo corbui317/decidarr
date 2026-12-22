@@ -1,9 +1,23 @@
 import { describe, it, expect } from 'vitest';
-import { assertSafeServiceUrl } from '@/lib/security/service-url';
+import { assertSafeServiceUrl, normalizeUrl } from '@/lib/security/service-url';
 import { fakeIntegrations, sequenceLookup } from '../../helpers/fake-integrations';
 
 // vitest.setup.ts turns the private-address opt-in on for every test.
 const closed = { allowPrivateNetworks: false };
+
+describe('normalizeUrl', () => {
+  it('adds http protocol when missing', () => {
+    expect(normalizeUrl('192.168.1.10:32400')).toBe('http://192.168.1.10:32400');
+  });
+
+  it('preserves https and strips trailing slashes', () => {
+    expect(normalizeUrl('https://plex.example.com/')).toBe('https://plex.example.com');
+  });
+
+  it('returns empty string unchanged', () => {
+    expect(normalizeUrl('')).toBe('');
+  });
+});
 
 describe('assertSafeServiceUrl', () => {
   it('allows loopback addresses only when private URLs are allowed', async () => {

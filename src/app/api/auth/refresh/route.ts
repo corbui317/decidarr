@@ -25,10 +25,7 @@ export const POST = route({ access: 'user', response: refreshSessionResponseSche
   // 30-day absolute lifetime; readCookieSession() already proved the current cookie is
   // within that lifetime before route() resolved this request's Session.
   const { signedInAt } = await readCookieSession();
-  await issueSessionCookie(user, signedInAt);
-
-  // Calculate expiry (7 days from now, matching issueSessionCookie)
-  const expiresAt = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const expiresAt = await issueSessionCookie(user, signedInAt);
 
   logger.debug('Session refreshed', { username: user.plexUsername });
   return reply({ success: true, expiresAt });
