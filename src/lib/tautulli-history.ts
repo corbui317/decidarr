@@ -14,10 +14,10 @@ const logger = createLogger('TautulliHistory');
  * recorded id at all, is unreliably attributed. A manual mark is kept as that mark with
  * the Tautulli fields stripped; everything else is deleted through the user-data store,
  * so each loss emits a sync change mobile clients see. An owner whose Plex user id is
- * still a stand-in is left alone until a real sign-in gives them one,
+ * still a stand-in is left alone until a real Sign-in gives them one,
  * so nothing here is ever guessed at. Re-running finds nothing left to drop.
  *
- * Scoped to every owner at startup, or to one owner right after a sign-in binds their real
+ * Scoped to every owner at startup, or to one owner right after a Sign-in binds their real
  * Plex user id (`bindUpgradedAdmin`), through this one function, so an
  * owner whose id becomes known between restarts does not wait for the next one.
  */

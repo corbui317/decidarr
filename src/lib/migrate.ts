@@ -357,9 +357,6 @@ async function migrate(): Promise<void> {
       logger.info('Migrating legacy single-user install to admin User');
       const admin = await findOrCreateUpgradedAdmin(settings, legacyToken);
 
-      settings.adminUserId = admin._id;
-      await settings.save();
-
       await WatchedItem.updateMany(
         { userId: LEGACY_USER_ID },
         { $set: { userId: admin._id } }
@@ -370,6 +367,10 @@ async function migrate(): Promise<void> {
       );
 
       await adoptLegacyLibraries(settings.plexMachineId || 'unknown', LEGACY_USER_ID);
+
+      // Saved last: until it is, the next start runs the moves above again.
+      settings.adminUserId = admin._id;
+      await settings.save();
 
       logger.info('Legacy migration complete', { adminId: admin._id.toString() });
     }

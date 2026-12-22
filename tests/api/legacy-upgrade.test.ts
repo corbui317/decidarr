@@ -12,6 +12,7 @@ import {
   type StoredSettings,
 } from '../helpers/legacy-install-seed';
 import { WatchedItem } from '@/lib/models/WatchedItem';
+import { SpinHistoryEntry } from '@/lib/models/SpinHistoryEntry';
 import { SyncChange } from '@/lib/models/SyncChange';
 import { defaultServerToken, FAKE_PLEX_ACCOUNT, fakeIntegrations, fakePlex, fakePlexTv } from '../helpers/fake-integrations';
 import { connectDB, forgetConnectionForTests } from '@/lib/db';
@@ -199,6 +200,23 @@ describe('Upgrading a single-user install', () => {
     const settings = await getOrCreateSettings();
     expect(settings.adminUserId).toBeDefined();
     expect(await WatchedItem.countDocuments({ userId: settings.adminUserId })).toBe(1);
+  });
+
+  it('finishes moving Legacy data when the upgrade stopped partway through it', async () => {
+    vi.stubEnv('DECIDARR_SECRET', '');
+    await connectDB();
+    await seedSingleUserInstall(mongoose.connection.db!, getLegacyMasterKey());
+    vi.stubEnv('DECIDARR_SECRET', 'upgrade-test-secret');
+    simulateRestart();
+    fakeLegacyPlex();
+    vi.spyOn(SpinHistoryEntry, 'updateMany').mockRejectedValueOnce(new Error('crash'));
+    await expect(runMigrations()).rejects.toThrow('crash');
+
+    simulateRestart();
+    await runMigrations();
+
+    const settings = await getOrCreateSettings();
+    expect(await SpinHistoryEntry.countDocuments({ userId: settings.adminUserId })).toBe(1);
   });
 
   it('never hands the upgraded Admin to an account the server is only shared with', async () => {

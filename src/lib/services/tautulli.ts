@@ -44,15 +44,8 @@ export class TautulliService {
 
   async testConnection(): Promise<{ success: boolean; error?: string }> {
     try {
-      const response = await this.command('get_tautulli_info');
-      if (!response.ok) {
-        return { success: false, error: `HTTP ${response.status}` };
-      }
-      const data = await response.json();
-      if (data.response?.result !== 'success') {
-        return { success: false, error: data.response?.message || 'Unknown error' };
-      }
-      logger.info('Connection test successful', { version: data.response?.data?.tautulli_version });
+      const info = (await this.commandData('get_tautulli_info')) as { tautulli_version?: string };
+      logger.info('Connection test successful', { version: info.tautulli_version });
       return { success: true };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error';
@@ -63,7 +56,7 @@ export class TautulliService {
 
   /** Throws when Tautulli cannot say who its users are: an empty list would read as "nobody". */
   async getUsers(): Promise<TautulliUser[]> {
-    const rows = await this.data('get_users');
+    const rows = await this.commandData('get_users');
     return (rows as Record<string, unknown>[]).map((u) => ({
       user_id: u.user_id as number,
       username: u.username as string,
@@ -81,7 +74,7 @@ export class TautulliService {
     const all: TautulliHistoryItem[] = [];
 
     for (let start = 0; ; start += pageSize) {
-      const data = (await this.data('get_history', {
+      const data = (await this.commandData('get_history', {
         user_id: userId,
         media_type: mediaType,
         length: pageSize,
@@ -112,7 +105,7 @@ export class TautulliService {
   }
 
   /** The `data` of a command Tautulli reports as successful. */
-  private async data(cmd: string, params: Record<string, string | number> = {}): Promise<unknown> {
+  private async commandData(cmd: string, params: Record<string, string | number> = {}): Promise<unknown> {
     const response = await this.command(cmd, params);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const body = await response.json();
