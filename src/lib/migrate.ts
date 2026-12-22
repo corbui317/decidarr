@@ -344,11 +344,26 @@ export function runMigrations(): Promise<void> {
   return migration;
 }
 
+/**
+ * The two indexes that start with userId already serve lookups by user alone. Installs made
+ * before still carry the third; dropping it touches no documents.
+ */
+async function dropRedundantWatchedIndex(): Promise<void> {
+  try {
+    await WatchedItem.collection.dropIndex('userId_1');
+  } catch (err) {
+    // No such index, or no watched collection yet.
+    const code = (err as { codeName?: string }).codeName;
+    if (code !== 'IndexNotFound' && code !== 'NamespaceNotFound') throw err;
+  }
+}
+
 async function migrate(): Promise<void> {
   const settings = await getOrCreateSettings();
 
   await upgradeStoredSecrets(settings);
   await upgradeLibraryStorage();
+  await dropRedundantWatchedIndex();
   await migrateTokenizedMediaUrls();
 
   if (settings.setupComplete && !settings.adminUserId) {

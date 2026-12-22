@@ -23,4 +23,8 @@ test.describe('Security headers', () => {
     const response = await request.get('/api/auth/me');
     assertSecurityHeaders(response.headers());
   });
+
+  test('the retired password login address is gone', async ({ request }) => {
+    expect((await request.post('/api/auth/login')).status()).toBe(404);
+  });
 });

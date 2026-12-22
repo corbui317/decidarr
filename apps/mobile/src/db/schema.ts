@@ -41,9 +41,4 @@ CREATE TABLE IF NOT EXISTS mutation_queue (
   status TEXT NOT NULL DEFAULT 'pending',
   created_at TEXT NOT NULL
 );
-
-CREATE TABLE IF NOT EXISTS auth_session_metadata (
-  key TEXT PRIMARY KEY NOT NULL,
-  value TEXT NOT NULL
-);
 `;

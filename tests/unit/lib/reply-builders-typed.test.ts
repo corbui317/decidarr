@@ -1,7 +1,6 @@
 import { describe, it, expectTypeOf } from 'vitest';
 import type {
   AuthUser,
-  LibraryStudiosResponse,
   PlayLinks,
   SanitizedLibraryItem,
   SettingsResponse,
@@ -16,7 +15,6 @@ import type { applyMutations, buildBootstrap } from '@/lib/sync/service';
 import type { toAuthUser } from '@/lib/sign-in';
 import type { ClientSafeItem } from '@/lib/plex-image';
 import type { PlexService } from '@/lib/services/plex';
-import type { TMDbService } from '@/lib/services/tmdb';
 
 /**
  * A reply body built by a helper is no fresh literal by the time it reaches reply(), so
@@ -33,7 +31,6 @@ describe('helpers that build replies are typed by their contracts', () => {
     expectTypeOf<Awaited<ReturnType<typeof applyMutations>>>().toEqualTypeOf<SyncMutationBatchResponse>();
     expectTypeOf<ReturnType<typeof toAuthUser>>().toEqualTypeOf<AuthUser>();
     expectTypeOf<ReturnType<PlexService['buildPlayLinks']>>().toEqualTypeOf<PlayLinks>();
-    expectTypeOf<ReturnType<TMDbService['getPopularStudios']>>().toEqualTypeOf<LibraryStudiosResponse['studios']>();
   });
 
   it('rejects a field the contract does not declare in what a builder returns', () => {

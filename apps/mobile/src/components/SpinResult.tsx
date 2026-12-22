@@ -6,8 +6,6 @@ interface SpinResultProps {
   year?: number;
   episode?: Episode;
   playLinks?: { ios?: string; android?: string; web?: string };
-  watched?: boolean;
-  onToggleWatched?: () => void;
   disabled?: boolean;
 }
 
@@ -16,8 +14,6 @@ export function SpinResult({
   year,
   episode,
   playLinks,
-  watched,
-  onToggleWatched,
   disabled,
 }: SpinResultProps) {
   const playUrl =
@@ -47,18 +43,6 @@ export function SpinResult({
         ) : (
           <Text style={styles.hint}>Plex link unavailable offline</Text>
         )}
-
-        {onToggleWatched ? (
-          <Pressable
-            style={({ pressed }) => [styles.button, styles.secondary, pressed && styles.pressed]}
-            onPress={onToggleWatched}
-            accessibilityRole="button"
-            accessibilityLabel={watched ? 'Mark unwatched' : 'Mark watched'}
-            disabled={disabled}
-          >
-            <Text style={styles.buttonText}>{watched ? 'Mark unwatched' : 'Mark watched'}</Text>
-          </Pressable>
-        ) : null}
       </View>
     </View>
   );
@@ -101,16 +85,8 @@ const styles = StyleSheet.create({
   primary: {
     backgroundColor: '#e5a00d',
   },
-  secondary: {
-    backgroundColor: '#334155',
-  },
   pressed: {
     opacity: 0.85,
-  },
-  buttonText: {
-    color: '#f8fafc',
-    fontSize: 16,
-    fontWeight: '600',
   },
   primaryText: {
     color: '#0f172a',

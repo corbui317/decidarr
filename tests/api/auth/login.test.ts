@@ -21,7 +21,6 @@ import {
 
 import { GET as statusGet } from '@/app/api/settings/status/route';
 import { POST as setupPost } from '@/app/api/settings/setup/route';
-import { POST as loginPost } from '@/app/api/auth/login/route';
 import { GET as meGet } from '@/app/api/auth/me/route';
 import { POST as testPlexPost } from '@/app/api/settings/test-plex/route';
 import { getOrCreateSettings } from '@/lib/models/Settings';
@@ -117,24 +116,6 @@ describe('Auth and setup API routes', () => {
 
       const settings = await getOrCreateSettings();
       expect(settings.getDecryptedTmdbKey()).toBe('new-tmdb-key-abcdefgh');
-    });
-  });
-
-  describe('POST /api/auth/login', () => {
-    it('returns 410 directing clients to Plex OAuth', async () => {
-      const res = await loginPost(new Request('http://localhost/api/auth/login', { method: 'POST' }));
-      expect(res.status).toBe(410);
-      const body = await res.json();
-      expect(body.error).toMatch(/Plex/);
-      expect(body.error).toMatch(/Plex OAuth/i);
-    });
-
-    it('returns 410 even when app is configured', async () => {
-      await seedConfiguredSettings();
-      const res = await loginPost(new Request('http://localhost/api/auth/login', { method: 'POST' }));
-      expect(res.status).toBe(410);
-      const body = await res.json();
-      expect(body.error).toMatch(/Plex/);
     });
   });
 

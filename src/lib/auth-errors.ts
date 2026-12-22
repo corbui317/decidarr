@@ -65,7 +65,3 @@ export class SessionError extends Error {
 export function isAuthError(error: unknown): error is SessionError {
   return error instanceof SessionError;
 }
-
-export function authErrorStatus(error: unknown): number {
-  return isAuthError(error) ? error.status : 500;
-}

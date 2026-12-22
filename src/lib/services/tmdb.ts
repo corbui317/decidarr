@@ -1,4 +1,3 @@
-import type { AwardCategory, LibraryStudiosResponse } from '@decidarr/api-contracts';
 import { createIntegrationClient, type IntegrationClient } from '../integrations/client';
 
 const TMDB_BASE = 'https://api.themoviedb.org/3';
@@ -312,32 +311,5 @@ export class TMDbService {
         )
       )
     );
-  }
-
-  getRatingCategories(): AwardCategory[] {
-    return [
-      { id: 'top_rated', name: 'Top Rated (8.0+)', icon: 'star' },
-      { id: 'critically_acclaimed', name: 'Highly Rated (7.5+)', icon: 'oscar' },
-      { id: 'hidden_gems', name: 'Hidden Gems (6.5-8.0)', icon: 'masks' },
-    ];
-  }
-
-  getPopularStudios(): LibraryStudiosResponse['studios'] {
-    return {
-      streaming: [
-        'Netflix', 'HBO', 'Amazon', 'Disney+', 'Hulu', 'Apple TV+',
-        'Paramount+', 'Peacock', 'Max', 'Showtime', 'FX', 'AMC',
-      ],
-      anime: [
-        'Toei Animation', 'MAPPA', 'Wit Studio', 'Bones', 'Madhouse',
-        'Studio Ghibli', 'Ufotable', 'A-1 Pictures', 'Kyoto Animation',
-        'Production I.G', 'Sunrise', 'Cloverworks', 'Trigger', 'Pierrot', 'OLM',
-      ],
-      traditional: [
-        'Warner Bros', 'Universal', 'Paramount', 'Sony', 'Columbia',
-        '20th Century', 'MGM', 'Lionsgate', 'A24', 'Focus Features',
-        'DreamWorks', 'Pixar', 'Marvel Studios', 'DC', 'Lucasfilm',
-      ],
-    };
   }
 }

@@ -11,7 +11,6 @@ export interface IAppliedSyncMutation extends Document {
   revision: number | null;
   /** The conflict reason, or the error code of a rejected mutation. */
   conflictReason?: string;
-  resultHash: string;
   createdAt: Date;
 }
 
@@ -33,7 +32,6 @@ const appliedSyncMutationSchema = new mongoose.Schema<IAppliedSyncMutation>(
     },
     revision: { type: Number, default: null },
     conflictReason: { type: String },
-    resultHash: { type: String, required: true },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

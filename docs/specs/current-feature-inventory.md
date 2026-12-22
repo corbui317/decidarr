@@ -31,7 +31,7 @@ Cross-reference index for every implemented feature surface. Use this to find th
 | Feature | Status | Spec | Frontend | API | Models | Tests |
 |---------|--------|------|----------|-----|--------|-------|
 | First-run setup wizard | Shipped | [01](./beta/01-setup-auth-user-access.md) | `src/components/SetupWizard.tsx` | `POST /api/settings/setup`, `GET /api/settings/status`, `POST /api/settings/test-plex`, `POST /api/settings/test-tmdb` | `Settings` | `tests/api/settings/setup.test.ts`, E2E setup |
-| Returning-user login (stored Plex token) | Shipped | [01](./beta/01-setup-auth-user-access.md) | `src/components/LoginScreen.tsx` | `POST /api/auth/login` | `Settings` | `tests/api/auth/login.test.ts` |
+| Returning-user login (stored Plex token) | Shipped | [01](./beta/01-setup-auth-user-access.md) | `src/components/LoginScreen.tsx` | `POST /api/auth/plex/start` | `Settings` | `tests/api/auth/login.test.ts` |
 | Session cookie (`decidarr_session` JWT) | Shipped | [01](./beta/01-setup-auth-user-access.md) | `src/context/AuthContext.tsx` | `GET /api/auth/me`, `DELETE /api/auth/logout` | `Settings` | `tests/unit/lib/auth.test.ts` |
 | Reconfigure Plex account | Shipped | [01](./beta/01-setup-auth-user-access.md) | `src/app/page.tsx`, `LoginScreen` | `POST /api/settings/setup` | `Settings` | — |
 | Plex PIN/OAuth multi-user login | Shipped | [01](./beta/01-setup-auth-user-access.md) | `src/components/LoginScreen.tsx` | `POST /api/auth/plex/start`, `GET /api/auth/plex/poll` | `User` | `tests/api/plex-oauth.test.ts` |
