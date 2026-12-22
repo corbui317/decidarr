@@ -56,6 +56,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       }
       signedOut();
     }
+    setError(null);
     setFailures(0);
     setLoading(false);
   }, []);
@@ -87,10 +88,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const REFRESH_THRESHOLD_MS = 24 * 60 * 60 * 1000; // 24 hours
     let refreshTimer: ReturnType<typeof setTimeout>;
     let pending = false;
+    let pausedUntil = 0;
     let cancelled = false;
 
     const doRefresh = async () => {
-      if (pending) return;
+      // Returning to the tab must not cut short the pause after a failure.
+      if (pending || Date.now() < pausedUntil) return;
       pending = true;
       clearTimeout(refreshTimer);
       try {
@@ -102,6 +105,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
           setUser(null);
           setExpiresAt(null);
         } else {
+          pausedUntil = Date.now() + REFRESH_RETRY_MS;
           refreshTimer = setTimeout(doRefresh, REFRESH_RETRY_MS);
         }
       } finally {

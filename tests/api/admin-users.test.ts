@@ -112,6 +112,7 @@ describe('Admin users API routes', () => {
   it.each([
     ['plex.tv is down', 503, 'unreachable'],
     ['plex.tv refuses the Admin token', 401, 'sign_in'],
+    ['plex.tv is rate limiting', 429, 'unreachable'],
   ])('says the list is incomplete and keeps the known people when %s', async (_name, status, problem) => {
     const admin = await seedTestUser({ plexUserId: 'admin-user', plexUsername: 'admin', isAdmin: true });
     await seedTestUser({ plexUserId: 'local-friend', plexUsername: 'dave', isAdmin: false, isApproved: true });

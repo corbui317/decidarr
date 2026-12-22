@@ -52,14 +52,13 @@ describe('Plex sign-in flow', () => {
   it('shows no error over a sign-in that worked, on a connection slower than the poll interval', async () => {
     const first = deferred<typeof SIGNED_IN>();
     const second = deferred<typeof SIGNED_IN>();
+    second.promise.catch(() => {}); // never asked for once polls wait their turn
     authApi.pollPlexLogin.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     const { onLoginSuccess } = await startSignIn();
 
     await advance(4000);
     await act(async () => first.resolve(SIGNED_IN));
-    if (authApi.pollPlexLogin.mock.calls.length > 1) {
-      await act(async () => second.reject(new Error('Your sign-in session was lost.')));
-    }
+    await act(async () => second.reject(new Error('Your sign-in session was lost.')));
 
     expect(screen.queryByText(/session was lost/i)).not.toBeInTheDocument();
     expect(onLoginSuccess).toHaveBeenCalledExactlyOnceWith(SIGNED_IN.user, 1234);

@@ -74,7 +74,7 @@ export const POST = route(
         expiresAt: expiresAt.toISOString(),
       });
     } catch (err) {
-      const failure = plexFailureReply(err);
+      const failure = plexFailureReply(err, 'mobile');
       if (failure) return failure;
       logger.error('Mobile auth start failed', { error: (err as Error).message });
       return errorReply(500, { error: 'Failed to start authorization' });

@@ -2,7 +2,8 @@ import { adminUsersListResponseSchema, type PlexFriendUser } from '@decidarr/api
 import { route } from '@/lib/request/route';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { User } from '@/lib/models/User';
-import { fetchPlexFriends, isPlexUnavailable } from '@/lib/services/plex-oauth';
+import { fetchPlexFriends } from '@/lib/services/plex-oauth';
+import { IntegrationError } from '@/lib/integrations/client';
 import { createLogger } from '@/lib/logger';
 
 // Reads the session and database on every request; never prerender at build time.
@@ -30,8 +31,9 @@ async function loadFriends(adminId: unknown) {
     return { friends: await fetchPlexFriends(accountToken), problem: undefined };
   } catch (err) {
     logger.warn('Failed to fetch Plex friends', { error: (err as Error).message });
-    // Anything but an outage is plex.tv refusing this token, which only a new sign-in fixes.
-    return { friends: [], problem: isPlexUnavailable(err) ? ('unreachable' as const) : ('sign_in' as const) };
+    // Only a refused token is fixed by signing in again.
+    const refused = err instanceof IntegrationError && (err.status === 401 || err.status === 403);
+    return { friends: [], problem: refused ? ('sign_in' as const) : ('unreachable' as const) };
   }
 }
 

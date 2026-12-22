@@ -71,5 +71,12 @@ export function usePlexSignIn(
     }
   };
 
-  return { start, waiting, error };
+  /** Gives up the current attempt, for a screen that moves on without unmounting. */
+  const cancel = () => {
+    stop();
+    setWaiting(false);
+    setError(null);
+  };
+
+  return { start, cancel, waiting, error };
 }

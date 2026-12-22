@@ -57,7 +57,7 @@ export const POST = route(
       logger.debug('Plex OAuth started', { pinId: pin.id });
       return reply({ authUrl, pinId: pin.id, state });
     } catch (err) {
-      const failure = plexFailureReply(err);
+      const failure = plexFailureReply(err, 'web');
       if (failure) return failure;
       logger.error('Plex OAuth start failed', { error: (err as Error).message });
       return errorReply(500, { error: 'Failed to start Plex login' });

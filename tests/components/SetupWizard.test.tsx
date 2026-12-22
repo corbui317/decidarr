@@ -60,4 +60,19 @@ describe('SetupWizard TMDB validation gate', () => {
     expect(screen.getByRole('button', { name: /^validate$/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /complete setup/i })).not.toBeInTheDocument();
   });
+
+  it('stops waiting for Plex when the Admin goes Back', async () => {
+    const user = userEvent.setup();
+    authApi.startPlexLogin.mockResolvedValue({ authUrl: 'https://plex.tv', state: 'state-1' });
+    authApi.pollPlexLogin.mockResolvedValue({ authorized: true, success: true, user: { username: 'testuser' } });
+
+    render(<SetupWizard onComplete={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: /get started/i }));
+    await user.click(screen.getByRole('button', { name: /sign in with plex/i }));
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+
+    expect(authApi.pollPlexLogin).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /get started/i })).toBeInTheDocument();
+  });
 });

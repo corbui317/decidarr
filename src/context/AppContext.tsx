@@ -5,6 +5,8 @@ import { settingsApi, SettingsStatusResponse } from '@/lib/api';
 
 interface AppContextType {
   loading: boolean;
+  /** The status check keeps failing; `loading` stays true. */
+  unreachable: boolean;
   configured: boolean;
   status: SettingsStatusResponse | null;
   error: string | null;
@@ -55,13 +57,14 @@ export function AppProvider({ children }: AppProviderProps) {
   const value = useMemo(
     () => ({
       loading,
+      unreachable: failures > 0,
       configured,
       status,
       error,
       checkStatus,
       setConfigured,
     }),
-    [loading, configured, status, error, checkStatus]
+    [loading, failures, configured, status, error, checkStatus]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -110,7 +110,7 @@ export const GET = route(
       if (err instanceof PlexPinError) {
         clearOAuthCookies(await cookies());
       }
-      const failure = plexFailureReply(err);
+      const failure = plexFailureReply(err, 'web');
       if (failure) return failure;
       logger.error('Plex poll error', { error: (err as Error).message });
       return errorReply(500, { error: 'Login failed', code: 'LOGIN_FAILED' });

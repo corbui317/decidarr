@@ -11,7 +11,7 @@ import LoadingSpinner from '@/components/LoadingSpinner';
 
 export default function Home() {
   const { isAuthenticated, loading: authLoading, unreachable, login, setAuthenticatedUser } = useAuth();
-  const { configured, loading: appLoading, checkStatus } = useApp();
+  const { configured, loading: appLoading, unreachable: statusUnreachable, checkStatus } = useApp();
   const router = useRouter();
   const [showReconfigure, setShowReconfigure] = useState(false);
 
@@ -27,7 +27,7 @@ export default function Home() {
 
   // Show full-page loading while checking initial state
   if (appLoading || authLoading) {
-    return <LoadingScreen unreachable={unreachable} />;
+    return <LoadingScreen unreachable={unreachable || statusUnreachable} />;
   }
 
   // App is not configured (or user wants to reconfigure) — show setup wizard

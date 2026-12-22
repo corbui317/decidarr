@@ -249,6 +249,7 @@ describe('AuthContext', () => {
       expect(screen.getByTestId('auth')).toHaveTextContent('yes');
 
       await vi.advanceTimersByTimeAsync(30_000);
+      window.dispatchEvent(new Event('focus'));
       expect(authApi.refreshSession).toHaveBeenCalledTimes(1);
 
       await vi.advanceTimersByTimeAsync(30_000);

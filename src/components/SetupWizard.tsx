@@ -96,7 +96,10 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
             plexConnected={plexConnected}
             plexUsername={plexUsername}
             loading={plexSignIn.waiting}
-            onBack={() => setStep('welcome')}
+            onBack={() => {
+              plexSignIn.cancel();
+              setStep('welcome');
+            }}
             onPlexOAuth={handlePlexOAuth}
             onNext={() => setStep('tmdb')}
           />

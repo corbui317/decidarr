@@ -119,7 +119,7 @@ export const POST = route(
         throw err;
       }
     } catch (err) {
-      const failure = plexFailureReply(err, 401);
+      const failure = plexFailureReply(err, 'mobile');
       if (failure) return failure;
       logger.error('Mobile auth exchange failed', { error: (err as Error).message });
       return errorReply(500, { error: 'Failed to exchange authorization' });
