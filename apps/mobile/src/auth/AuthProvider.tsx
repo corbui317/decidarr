@@ -32,6 +32,8 @@ interface AuthContextValue {
   completeLogin: () => Promise<void>;
   logout: (clearCache?: boolean) => Promise<void>;
   getValidAccessToken: () => Promise<string | null>;
+  /** The server no longer accepts the Session: leads to sign-in, keeping cached data. */
+  endSession: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -50,12 +52,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return unsubscribe;
   }, []);
 
+  // With no user, every screen leads to sign-in.
+  const endSession = useCallback(() => {
+    setUser(null);
+    setState('reauth_required');
+  }, []);
+
   // A revoked refresh token can be discovered by any screen's call - coreApi, syncApi,
   // not only an explicit getValidAccessToken - so this lands every one of them in the
   // same signed-out state, not only the calls that already went through this provider.
-  useEffect(() => {
-    return onReauthRequired(() => setState('reauth_required'));
-  }, []);
+  useEffect(() => onReauthRequired(endSession), [endSession]);
 
   useEffect(() => {
     (async () => {
@@ -73,14 +79,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const getValidAccessToken = useCallback(async (): Promise<string | null> => {
     try {
       const token = await getValidMobileAccessToken();
-      if (!token) setState('reauth_required');
+      if (!token) endSession();
       return token;
     } catch {
       // The refresh call failed transiently (offline, server error), not because the
       // server rejected the refresh token, so this is not a sign-out condition.
       return null;
     }
-  }, []);
+  }, [endSession]);
 
   const startLogin = useCallback(async () => {
     const id = deviceId ?? (await getOrCreateDeviceId());
@@ -136,8 +142,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       completeLogin,
       logout,
       getValidAccessToken,
+      endSession,
     }),
-    [state, user, deviceId, isOnline, pendingDeviceCode, startLogin, completeLogin, logout, getValidAccessToken]
+    [state, user, deviceId, isOnline, pendingDeviceCode, startLogin, completeLogin, logout, getValidAccessToken, endSession]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

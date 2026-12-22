@@ -15,6 +15,8 @@ const ERROR_TABLE = {
   VALIDATION_FAILED: { status: 400, message: 'Invalid request' },
   NOT_FOUND: { status: 404, message: 'Not found' },
   CONFLICT: { status: 409, message: 'Conflict' },
+  /** The sync cursor can no longer be served; the client reloads its snapshot. */
+  FULL_RESYNC_REQUIRED: { status: 410, message: 'full_resync_required' },
   RATE_LIMITED: { status: 429, message: 'Too many requests. Please try again later.' },
   /** The user's Plex server access token is missing or refused; only a new sign-in fixes it (ADR 0002). */
   PLEX_SIGN_IN_REQUIRED: { status: 401, message: PLEX_SIGN_IN_REQUIRED_MESSAGE },
