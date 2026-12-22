@@ -19,7 +19,7 @@ export default defineConfig({
       reporter: ['text', 'html', 'lcov'],
       include: ['src/**/*.{ts,tsx}'],
       thresholds: {
-        'src/lib/auth.ts': { lines: 70 },
+        'src/lib/request/session.ts': { lines: 70 },
         'src/lib/sign-in.ts': { lines: 70 },
         'src/lib/security/**': { lines: 70 },
         'src/lib/integrations/**': { lines: 70 },

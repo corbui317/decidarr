@@ -1,7 +1,8 @@
 import { mobileAuthRefreshRequestSchema, mobileAuthRefreshResponseSchema } from '@decidarr/api-contracts';
 import { route } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
-import { rotateRefreshToken, redactToken } from '@/lib/mobile-auth/tokens';
+import { redactToken } from '@/lib/mobile-auth/tokens';
+import { refreshMobileSession } from '@/lib/request/session';
 import { isAuthError } from '@/lib/auth-errors';
 import { createLogger } from '@/lib/logger';
 
@@ -18,7 +19,7 @@ export const POST = route(
         return errorReply(400, { error: 'refreshToken and deviceId are required' });
       }
 
-      const tokens = await rotateRefreshToken(refreshToken, deviceId);
+      const tokens = await refreshMobileSession(refreshToken, deviceId);
 
       logger.debug('Mobile token refreshed', {
         userId: tokens.user._id.toString(),
