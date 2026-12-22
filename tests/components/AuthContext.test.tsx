@@ -1,10 +1,11 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 
 const authErrorListeners = new Set<() => void>();
 
-vi.mock('@/lib/api', () => ({
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
   settingsApi: {
     getStatus: vi.fn(),
   },
@@ -20,7 +21,7 @@ vi.mock('@/lib/api', () => ({
   },
 }));
 
-import { settingsApi, authApi } from '@/lib/api';
+import { settingsApi, authApi, AuthError, ApiError } from '@/lib/api';
 
 /** Simulates some other, unrelated call (not /auth/me, not the scheduled refresh) hitting a 401. */
 function fireAuthErrorFromElsewhere() {
@@ -28,12 +29,19 @@ function fireAuthErrorFromElsewhere() {
 }
 
 function AuthProbe() {
-  const { user, loading, isAuthenticated } = useAuth();
-  if (loading) return <div>loading</div>;
+  const { user, loading, isAuthenticated, unreachable, setAuthenticatedUser } = useAuth();
+  if (loading) return <div>{unreachable ? 'unreachable' : 'loading'}</div>;
   return (
     <div>
       <span data-testid="auth">{isAuthenticated ? 'yes' : 'no'}</span>
       <span data-testid="user">{user?.username ?? 'none'}</span>
+      <button
+        onClick={() =>
+          setAuthenticatedUser({ id: 'user-2', username: 'signedin', isAdmin: false }, Date.now() + 7 * 24 * 60 * 60 * 1000)
+        }
+      >
+        sign in
+      </button>
     </div>
   );
 }
@@ -133,7 +141,7 @@ describe('AuthContext', () => {
       hasTmdbKey: false,
       setupSecretRequired: false,
     });
-    vi.mocked(authApi.getCurrentUser).mockRejectedValue(new Error('Unauthorized'));
+    vi.mocked(authApi.getCurrentUser).mockRejectedValue(new AuthError('Unauthorized'));
 
     render(
       <AuthProvider>
@@ -222,13 +230,65 @@ describe('AuthContext', () => {
       expect(authApi.refreshSession).not.toHaveBeenCalled();
     });
 
-    it('signs the user out when the refresh fails', async () => {
-      vi.mocked(authApi.refreshSession).mockRejectedValue(new Error('Session expired'));
+    it('signs the user out when the refresh is answered with 401', async () => {
+      vi.mocked(authApi.refreshSession).mockRejectedValue(new AuthError('Session expired'));
       await renderSignedIn(NOW + 7 * DAY);
 
       await vi.advanceTimersByTimeAsync(6 * DAY);
 
       await waitFor(() => expect(screen.getByTestId('auth')).toHaveTextContent('no'));
+    });
+
+    it.each([
+      ['a server error', new ApiError('Integration unavailable', 503)],
+      ['no answer at all', new TypeError('Failed to fetch')],
+    ])('stays signed in and tries again later when the refresh meets %s', async (_name, failure) => {
+      vi.mocked(authApi.refreshSession).mockRejectedValueOnce(failure);
+      await renderSignedIn(NOW + 2 * HOUR);
+      await waitFor(() => expect(authApi.refreshSession).toHaveBeenCalledTimes(1));
+      expect(screen.getByTestId('auth')).toHaveTextContent('yes');
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(authApi.refreshSession).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(authApi.refreshSession).toHaveBeenCalledTimes(2);
+    });
+
+    it('plans a refresh after a sign-in, without a reload', async () => {
+      vi.mocked(authApi.getCurrentUser).mockRejectedValue(new AuthError('Unauthorized'));
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>
+      );
+      await waitFor(() => expect(screen.getByTestId('auth')).toHaveTextContent('no'));
+
+      act(() => screen.getByRole('button', { name: 'sign in' }).click());
+      await vi.advanceTimersByTimeAsync(6 * DAY);
+
+      expect(authApi.refreshSession).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['status', 'me'])('is not signed out when the first %s check fails on page load', async (which) => {
+      const failure = new ApiError('Internal server error', 500);
+      if (which === 'status') vi.mocked(settingsApi.getStatus).mockRejectedValueOnce(failure);
+      vi.mocked(authApi.getCurrentUser).mockResolvedValue({
+        user: { id: 'user-1', username: 'testuser', isAdmin: false },
+        preferences: { theme: 'dark', defaultMediaType: 'movie', tvSelectionMode: 'show' },
+        expiresAt: NOW + 7 * DAY,
+      });
+      if (which === 'me') vi.mocked(authApi.getCurrentUser).mockRejectedValueOnce(failure);
+
+      render(
+        <AuthProvider>
+          <AuthProbe />
+        </AuthProvider>
+      );
+      await waitFor(() => expect(screen.getByText('unreachable')).toBeInTheDocument());
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      await waitFor(() => expect(screen.getByTestId('auth')).toHaveTextContent('yes'));
     });
   });
 });

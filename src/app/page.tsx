@@ -6,10 +6,11 @@ import { useAuth } from '@/context/AuthContext';
 import { useApp } from '@/context/AppContext';
 import SetupWizard from '@/components/SetupWizard';
 import LoginScreen from '@/components/LoginScreen';
+import LoadingScreen from '@/components/LoadingScreen';
 import LoadingSpinner from '@/components/LoadingSpinner';
 
 export default function Home() {
-  const { isAuthenticated, loading: authLoading, login, setAuthenticatedUser } = useAuth();
+  const { isAuthenticated, loading: authLoading, unreachable, login, setAuthenticatedUser } = useAuth();
   const { configured, loading: appLoading, checkStatus } = useApp();
   const router = useRouter();
   const [showReconfigure, setShowReconfigure] = useState(false);
@@ -26,11 +27,7 @@ export default function Home() {
 
   // Show full-page loading while checking initial state
   if (appLoading || authLoading) {
-    return (
-      <div className="min-h-dvh flex items-center justify-center bg-decidarr-dark">
-        <LoadingSpinner size="lg" />
-      </div>
-    );
+    return <LoadingScreen unreachable={unreachable} />;
   }
 
   // App is not configured (or user wants to reconfigure) — show setup wizard
@@ -52,8 +49,8 @@ export default function Home() {
   if (!isAuthenticated) {
     return (
       <LoginScreen
-        onLoginSuccess={(authUser) => {
-          setAuthenticatedUser(authUser);
+        onLoginSuccess={(authUser, expiresAt) => {
+          setAuthenticatedUser(authUser, expiresAt);
           router.replace('/dashboard');
         }}
         onReconfigure={() => {

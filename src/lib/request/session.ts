@@ -57,9 +57,10 @@ const SESSION_MAX_AGE = 7 * 24 * 60 * 60;
  * Issues (or reissues) the web session cookie. `signedInAt` carries forward the
  * original sign-in time across a sliding refresh; omit it only at an actual sign-in,
  * where it defaults to now and starts this session's 30-day absolute lifetime.
+ * Returns when the cookie expires (ms).
  * Sign-in itself never issues a Session: the web poll route calls this on success.
  */
-export async function issueSessionCookie(user: IUser, signedInAt: number = Date.now()): Promise<void> {
+export async function issueSessionCookie(user: IUser, signedInAt: number = Date.now()): Promise<number> {
   const token = signSessionJwt(
     {
       sub: user._id.toString(),
@@ -80,6 +81,7 @@ export async function issueSessionCookie(user: IUser, signedInAt: number = Date.
     maxAge: SESSION_MAX_AGE,
     path: '/',
   });
+  return Date.now() + SESSION_MAX_AGE * 1000;
 }
 
 export async function clearSessionCookie(): Promise<void> {

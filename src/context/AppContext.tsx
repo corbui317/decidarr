@@ -24,6 +24,8 @@ export function AppProvider({ children }: AppProviderProps) {
   const [status, setStatus] = useState<SettingsStatusResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [failures, setFailures] = useState(0);
+
   const checkStatus = useCallback(async () => {
     try {
       setLoading(true);
@@ -31,17 +33,24 @@ export function AppProvider({ children }: AppProviderProps) {
       setStatus(data);
       setConfigured(data.setupComplete);
       setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to check app status');
-      setConfigured(false);
-    } finally {
+      setFailures(0);
       setLoading(false);
+    } catch (err) {
+      // An outage says nothing about whether setup is done, so stay loading and ask again.
+      setError(err instanceof Error ? err.message : 'Failed to check app status');
+      setFailures((n) => n + 1);
     }
   }, []);
 
   useEffect(() => {
     checkStatus();
   }, [checkStatus]);
+
+  useEffect(() => {
+    if (!failures) return;
+    const retryTimer = setTimeout(checkStatus, 5_000);
+    return () => clearTimeout(retryTimer);
+  }, [failures, checkStatus]);
 
   const value = useMemo(
     () => ({

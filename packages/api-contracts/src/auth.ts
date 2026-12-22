@@ -27,6 +27,8 @@ export const plexLoginPollResponseSchema = z.object({
   authorized: z.boolean(),
   success: z.boolean().optional(),
   user: authUserSchema.optional(),
+  /** When the Session issued by this sign-in expires (ms). */
+  expiresAt: z.number().optional(),
   error: z.string().optional(),
   code: z.string().optional(),
 });

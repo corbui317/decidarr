@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { authApi, AuthUser, formatPlexLoginError } from '@/lib/api';
 
 interface LoginScreenProps {
-  onLoginSuccess: (user: AuthUser) => void;
+  onLoginSuccess: (user: AuthUser, expiresAt: number) => void;
   onReconfigure: () => void;
 }
 
@@ -49,8 +49,8 @@ export default function LoginScreen({ onLoginSuccess, onReconfigure }: LoginScre
 
           stopPolling();
 
-          if (result.success && result.user) {
-            onLoginSuccess(result.user);
+          if (result.success && result.user && result.expiresAt) {
+            onLoginSuccess(result.user, result.expiresAt);
           } else {
             setError(result.error || 'Login was not completed');
             setLoading(false);

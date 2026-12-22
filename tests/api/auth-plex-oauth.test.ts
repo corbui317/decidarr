@@ -191,6 +191,7 @@ describe('Plex OAuth API routes', () => {
 
       expect(res.status).toBe(200);
       expect(body).toMatchObject({ authorized: true, success: true, user: { id: String(admin._id), isAdmin: true } });
+      expect(body.expiresAt).toBeGreaterThan(Date.now() + 6 * 24 * 60 * 60 * 1000);
       expect(getTestCookie('decidarr_session')).toBeTruthy();
       expect(getTestCookie(OAUTH_PIN_COOKIE)).toBeUndefined();
     });

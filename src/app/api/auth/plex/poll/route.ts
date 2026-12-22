@@ -101,10 +101,10 @@ export const GET = route(
         return errorReply(status, { error: message, code: result.code });
       }
 
-      await issueSessionCookie(result.user);
+      const expiresAt = await issueSessionCookie(result.user);
 
       logger.info('Plex OAuth login complete', { username: result.user.plexUsername });
-      return reply({ authorized: true, success: true, user: toAuthUser(result.user) });
+      return reply({ authorized: true, success: true, user: toAuthUser(result.user), expiresAt });
     } catch (err) {
       const msg = (err as Error).message;
       if (isPlexUnavailable(err)) {
