@@ -1,9 +1,21 @@
 import { preferencesPutBodySchema, type PreferenceContract } from '@decidarr/api-contracts';
 import { User, type IUser, type ISpinHistoryPreferences } from '@/lib/models/User';
+import type { IUIPreferences } from '@/lib/models/Settings';
 import { DomainError, parseContract } from '@/lib/request/errors';
 import { emitSyncChange } from './sync-changes';
 import { normalizeSpinHistoryPreferences, trimSpinHistory } from './spin-history';
 import type { UserDataActor } from '.';
+
+/** The preferences a new person starts with: the install's own UI choices, else the defaults. */
+export function startingPreferences(ui: Partial<IUIPreferences> | undefined) {
+  return {
+    theme: ui?.theme || 'dark',
+    defaultMediaType: ui?.defaultMediaType || 'movie',
+    tvSelectionMode: ui?.tvSelectionMode || 'show',
+    animationStyle: ui?.animationStyle || 'slots',
+    animationSpeed: ui?.animationSpeed || 'normal',
+  } as const;
+}
 
 export function toPreferenceContract(user: IUser): PreferenceContract {
   return {

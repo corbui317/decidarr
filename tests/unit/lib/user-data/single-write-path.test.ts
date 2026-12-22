@@ -24,7 +24,7 @@ describe('the user-data store is the only write path', () => {
   it('nothing outside the store keeps its own spin history preference logic', () => {
     expect(offenders(/spinHistoryPreferences|function normalizeSpinHistoryPreferences|retentionLimit\s*\?\?/)).toEqual([
       // The one-time upgrade reads the single-user copy that v1 kept on the settings document.
-      'lib/migrate.ts',
+      'lib/upgraded-admin.ts',
     ]);
   });
 });

@@ -9,7 +9,9 @@ async function testTautulliConnection(url: string, apiKey: string): Promise<Taut
   const service = new TautulliService(url, apiKey);
   const result = await service.testConnection();
 
-  if (result.success) {
+  if (!result.success) return { success: false, error: result.error };
+
+  try {
     const users = await service.getUsers();
     return {
       success: true,
@@ -19,9 +21,9 @@ async function testTautulliConnection(url: string, apiKey: string): Promise<Taut
         friendlyName: u.friendly_name,
       })),
     };
+  } catch (err) {
+    return { success: false, error: `Connected, but could not read Tautulli users: ${(err as Error).message}` };
   }
-
-  return { success: false, error: result.error };
 }
 
 export const POST = connectionTestRoute(tautulliTestResponseSchema, testTautulliConnection, 'Tautulli', logger);

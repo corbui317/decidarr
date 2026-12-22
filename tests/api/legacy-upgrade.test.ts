@@ -12,8 +12,9 @@ import {
   type StoredSettings,
 } from '../helpers/legacy-install-seed';
 import { WatchedItem } from '@/lib/models/WatchedItem';
+import { SpinHistoryEntry } from '@/lib/models/SpinHistoryEntry';
 import { SyncChange } from '@/lib/models/SyncChange';
-import { defaultServerToken, fakeIntegrations, fakePlex, fakePlexTv } from '../helpers/fake-integrations';
+import { defaultServerToken, FAKE_PLEX_ACCOUNT, fakeIntegrations, fakePlex, fakePlexTv } from '../helpers/fake-integrations';
 import { connectDB, forgetConnectionForTests } from '@/lib/db';
 import { resetMigrationStateForTests, runMigrations } from '@/lib/migrate';
 import { getOrCreateSettings } from '@/lib/models/Settings';
@@ -139,6 +140,83 @@ describe('Upgrading a single-user install', () => {
     const prefs = await preferencesGet(createJsonRequest('http://localhost/api/users/me/preferences', 'GET'));
     expect(prefs.status).toBe(200);
     expect((await prefs.json()).spinHistory).toEqual({ enabled: true, retentionLimit: 25, storeFilterSnapshot: false });
+  });
+
+  /** A single-user install that never learned its machine id, whose Admin record is stored under a bare username. */
+  async function seedBareUsernameAdmin() {
+    vi.stubEnv('DECIDARR_SECRET', '');
+    await connectDB();
+    const db = mongoose.connection.db!;
+    await seedSingleUserInstall(db, getLegacyMasterKey());
+    await db.collection('settings').updateOne({ _id: 'app-settings' as never }, { $unset: { plexMachineId: 1 } });
+    await db.collection('users').insertOne({
+      plexUserId: FAKE_PLEX_ACCOUNT.username,
+      plexUsername: FAKE_PLEX_ACCOUNT.username,
+      isAdmin: true,
+      isApproved: true,
+      sessionVersion: 0,
+      preferences: {},
+    });
+    vi.stubEnv('DECIDARR_SECRET', 'upgrade-test-secret');
+    simulateRestart();
+  }
+
+  it('binds an Admin stored under a bare Plex username to the account that owns the server, keeping their data', async () => {
+    await seedBareUsernameAdmin();
+    fakeLegacyPlex();
+    expect((await statusGet(createJsonRequest('http://localhost/api/settings/status', 'GET'))).status).toBe(200);
+    expect((await User.findById((await getOrCreateSettings()).adminUserId))?.plexUserId).toBe(FAKE_PLEX_ACCOUNT.username);
+
+    const login = await signInOnWeb('fresh-oauth-token');
+
+    expect(login).toMatchObject({ ok: true, user: { isAdmin: true } });
+    expect(await User.countDocuments()).toBe(1);
+    const settings = await getOrCreateSettings();
+    expect((await User.findById(settings.adminUserId))?.plexUserId).toBe(LEGACY_ADMIN_PLEX_USER_ID);
+    expect(await WatchedItem.countDocuments({ userId: settings.adminUserId })).toBe(1);
+  });
+
+  it('finishes an upgrade that stopped after creating the Admin, on the next start', async () => {
+    vi.stubEnv('DECIDARR_SECRET', '');
+    await connectDB();
+    const db = mongoose.connection.db!;
+    await seedSingleUserInstall(db, getLegacyMasterKey());
+    // What a crash leaves behind: the stand-in Admin exists, the settings do not point at it yet.
+    await db.collection('users').insertOne({
+      plexUserId: `migrated-${FAKE_PLEX_ACCOUNT.username}`,
+      plexUsername: FAKE_PLEX_ACCOUNT.username,
+      isAdmin: true,
+      isApproved: true,
+      sessionVersion: 0,
+      preferences: {},
+    });
+    vi.stubEnv('DECIDARR_SECRET', 'upgrade-test-secret');
+    simulateRestart();
+    fakeLegacyPlex();
+
+    await runMigrations();
+
+    expect(await User.countDocuments()).toBe(1);
+    const settings = await getOrCreateSettings();
+    expect(settings.adminUserId).toBeDefined();
+    expect(await WatchedItem.countDocuments({ userId: settings.adminUserId })).toBe(1);
+  });
+
+  it('finishes moving Legacy data when the upgrade stopped partway through it', async () => {
+    vi.stubEnv('DECIDARR_SECRET', '');
+    await connectDB();
+    await seedSingleUserInstall(mongoose.connection.db!, getLegacyMasterKey());
+    vi.stubEnv('DECIDARR_SECRET', 'upgrade-test-secret');
+    simulateRestart();
+    fakeLegacyPlex();
+    vi.spyOn(SpinHistoryEntry, 'updateMany').mockRejectedValueOnce(new Error('crash'));
+    await expect(runMigrations()).rejects.toThrow('crash');
+
+    simulateRestart();
+    await runMigrations();
+
+    const settings = await getOrCreateSettings();
+    expect(await SpinHistoryEntry.countDocuments({ userId: settings.adminUserId })).toBe(1);
   });
 
   it('never hands the upgraded Admin to an account the server is only shared with', async () => {
