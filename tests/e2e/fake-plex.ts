@@ -120,6 +120,16 @@ function plexLibrary(pathname: string): Response {
     if (image[4]) return new Response('not found', { status: 404 });
     return drawImage(Number(image[2] ?? 600), Number(image[3] ?? 900), image[1]);
   }
+  const show = pathname.match(/^\/library\/metadata\/([^/]+)\/allLeaves$/)?.[1];
+  if (show) {
+    const Metadata = [1, 2, 3].map((index) => ({
+      ratingKey: `${show}-e${index}`,
+      title: `Fake Episode ${index}`,
+      parentIndex: 1,
+      index,
+    }));
+    return Response.json({ MediaContainer: { Metadata } });
+  }
   const ratingKey = pathname.match(/^\/library\/metadata\/([^/]+)$/)?.[1];
   if (ratingKey) {
     const title = sections.flatMap((section) => section.titles).find(({ plexId }) => plexId === ratingKey);

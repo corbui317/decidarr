@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { selectionApi } from '@/lib/api';
 import { Filters, PoolCountResult, type MediaType } from '@decidarr/api-contracts';
 
@@ -23,10 +23,19 @@ export function usePoolCount(
   const [emptyReason, setEmptyReason] = useState<string | null>(null);
   const [dataStats, setDataStats] = useState<PoolCountResult['dataStats'] | null>(null);
   const [overseerrWarning, setOverseerrWarning] = useState<string | null>(null);
-  const [loadingPoolCount, setLoadingPoolCount] = useState(false);
+
+  // Loading is derived during render, so it holds from the very render in which the inputs change:
+  // a Spin button that is enabled and then disabled swallows a press that lands on the change.
+  const inputs = useMemo(
+    () => ({ libraryIds: selectedLibraries, mediaType, filters }),
+    [selectedLibraries, mediaType, filters]
+  );
+  const [countedInputs, setCountedInputs] = useState<typeof inputs | null>(null);
+  const loadingPoolCount = inputs.libraryIds.length > 0 && countedInputs !== inputs;
 
   useEffect(() => {
-    if (selectedLibraries.length === 0) {
+    if (inputs.libraryIds.length === 0) {
+      setCountedInputs(null);
       setPoolCount(null);
       setTotalItems(0);
       setEmptyReason(null);
@@ -36,34 +45,23 @@ export function usePoolCount(
     }
 
     const controller = new AbortController();
-    let requestId = 0;
-
     const fetchPoolCount = async () => {
-      const id = ++requestId;
-      setLoadingPoolCount(true);
       try {
-        const data = await selectionApi.getPoolCount(
-          {
-            libraryIds: selectedLibraries,
-            mediaType,
-            filters,
-          },
-          controller.signal
-        );
-        if (id !== requestId) return;
+        const data = await selectionApi.getPoolCount(inputs, controller.signal);
+        if (controller.signal.aborted) return;
         setPoolCount(data.matchingItems);
         setTotalItems(data.totalItems);
         setEmptyReason(data.emptyReason);
         setDataStats(data.dataStats);
         setOverseerrWarning(data.overseerrWarning ?? null);
       } catch (err) {
-        if (id !== requestId) return;
-        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (controller.signal.aborted) return;
         console.error('Failed to fetch pool count:', err);
         setPoolCount(null);
       } finally {
-        if (id === requestId) {
-          setLoadingPoolCount(false);
+        // A superseded request must not end the loading state of the one that replaced it.
+        if (!controller.signal.aborted) {
+          setCountedInputs(inputs);
         }
       }
     };
@@ -73,7 +71,7 @@ export function usePoolCount(
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [selectedLibraries, mediaType, filters]);
+  }, [inputs]);
 
   return {
     poolCount,

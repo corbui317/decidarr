@@ -102,7 +102,6 @@ export default function Dashboard() {
       const detail = (event as CustomEvent<{
         animationStyle?: AnimationStyle;
         animationSpeed?: AnimationSpeed;
-        defaultMediaType?: MediaType;
         tvSelectionMode?: TvSelectionMode;
       }>).detail;
 
@@ -111,9 +110,6 @@ export default function Dashboard() {
       }
       if (detail?.animationSpeed) {
         setAnimationSpeed(detail.animationSpeed);
-      }
-      if (detail?.defaultMediaType) {
-        setMediaType(detail.defaultMediaType);
       }
       if (detail?.tvSelectionMode) {
         setTvSelectionMode(detail.tvSelectionMode);
@@ -175,6 +171,7 @@ export default function Dashboard() {
         posterUrl: entry.posterUrl,
         thumbPath: entry.thumbPath,
       },
+      episode: entry.episode,
       playLinks: null,
       stats: { totalMatches: entry.poolSizeAtSpin ?? 0 },
     };
@@ -257,6 +254,7 @@ export default function Dashboard() {
 
                     <MovieCard
                       item={result.selection}
+                      episode={result.episode}
                       tmdb={result.selection.tmdb ?? undefined}
                       isWatched={resultWatched ?? false}
                       onWatchedChange={setResultWatched}
@@ -295,6 +293,7 @@ export default function Dashboard() {
                       variant={activeVariant}
                       result={pendingResult.selection as PlexItem}
                       speed={animationSpeed}
+                      otherTitles={pendingResult.otherTitles}
                       onComplete={handleAnimationComplete}
                     />
                   </motion.div>

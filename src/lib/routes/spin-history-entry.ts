@@ -2,6 +2,7 @@ import type { Document, Types } from 'mongoose';
 import type { SpinHistoryEntryResponse } from '@decidarr/api-contracts';
 import type { ISpinHistoryEntry } from '@/lib/models/SpinHistoryEntry';
 import { resolveItemImageUrls } from '@/lib/plex-image';
+import { toEpisode } from '@/lib/user-data';
 import type { Json } from '@/lib/request/reply';
 
 /** An entry as a document or as a lean query result. */
@@ -22,6 +23,7 @@ export function toSpinHistoryEntryResponse(entry: StoredEntry): Json<SpinHistory
     libraryIds: entry.libraryIds,
     filtersSnapshot: entry.filtersSnapshot,
     tvSelectionMode: entry.tvSelectionMode,
+    episode: toEpisode(entry.episode),
     poolSizeAtSpin: entry.poolSizeAtSpin,
     spunAt: entry.spunAt,
     createdAt: entry.createdAt,

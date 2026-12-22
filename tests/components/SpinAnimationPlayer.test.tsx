@@ -1,10 +1,13 @@
-import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
-import SpinAnimationPlayer, { LANDING_HOLD_MS } from '@/components/SpinAnimationPlayer';
-import type { SpinAnimationHandle } from '@/components/animations/SpinAnimationHandle';
+import { vi, describe, it, expect, afterEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import SpinAnimationPlayer from '@/components/SpinAnimationPlayer';
+import { RouletteAnimation } from '@/components/animations/roulette';
+import { getSlotsRunMs, SlotsAnimation } from '@/components/animations/slots';
 
 vi.mock('framer-motion', () => ({
   motion: {
+    div: ({ children, title }: React.PropsWithChildren<{ title?: string }>) => <div title={title}>{children}</div>,
+    span: ({ children }: React.PropsWithChildren) => <span>{children}</span>,
     p: ({ children, className }: React.PropsWithChildren<{ className?: string }>) => (
       <p className={className}>{children}</p>
     ),
@@ -16,97 +19,39 @@ vi.mock('framer-motion', () => ({
   },
 }));
 
-vi.mock('@/components/animations', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/animations')>();
-  const { forwardRef, useImperativeHandle } = await import('react');
-  const SlotsAnimation = forwardRef<SpinAnimationHandle, { onComplete: () => void }>(
-    function StubVariant({ onComplete }, ref) {
-      useImperativeHandle(ref, () => ({ skip: onComplete, duration: 'normal' as const }), [onComplete]);
-      return (
-        <button type="button" onClick={onComplete}>
-          land
-        </button>
-      );
-    }
-  );
-  return { ...actual, SlotsAnimation };
-});
-
 const result = { plexId: '1', title: 'Inception', type: 'movie' };
 
-describe('SpinAnimationPlayer landing hold', () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
-  it('keeps the landed frame on screen before completing', () => {
-    const onComplete = vi.fn();
-    render(<SpinAnimationPlayer variant="slots" result={result} speed="normal" onComplete={onComplete} />);
-
-    fireEvent.click(screen.getByText('land'));
-    act(() => vi.advanceTimersByTime(LANDING_HOLD_MS - 1));
-    expect(onComplete).not.toHaveBeenCalled();
-
-    act(() => vi.advanceTimersByTime(1));
-    expect(onComplete).toHaveBeenCalledTimes(1);
+// What each style shows once landed; the wheel and Plinko have their own tests.
+describe('landed frames', () => {
+  it('roulette names the pick only once landed', () => {
+    const { rerender } = render(<RouletteAnimation result={result} progress={0.9} />);
+    expect(screen.queryByTitle('Inception')).not.toBeInTheDocument();
+    rerender(<RouletteAnimation result={result} progress={1} />);
+    expect(screen.getByTitle('Inception')).toHaveTextContent('Inception');
   });
 
-  it('Escape during the hold completes at once, and only once', () => {
-    const onComplete = vi.fn();
-    render(<SpinAnimationPlayer variant="slots" result={result} speed="normal" onComplete={onComplete} />);
-
-    fireEvent.click(screen.getByText('land'));
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(onComplete).toHaveBeenCalledTimes(1);
-
-    act(() => vi.advanceTimersByTime(LANDING_HOLD_MS * 2));
-    expect(onComplete).toHaveBeenCalledTimes(1);
+  it('slots keeps its run lengths: the last reel stops 400 ms after the first', () => {
+    expect((['fast', 'normal', 'dramatic'] as const).map(getSlotsRunMs)).toEqual([1120, 2200, 4000]);
   });
 
-  it('Skip before landing completes at once with no hold', () => {
+  it('slots stops its reels once landed', () => {
+    const { container, rerender } = render(<SlotsAnimation speed="normal" progress={0.5} />);
+    expect(container.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
+    rerender(<SlotsAnimation speed="normal" progress={1} />);
+    expect(container.querySelectorAll('.animate-pulse')).toHaveLength(0);
+  });
+});
+
+describe('SpinAnimationPlayer', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(['slots', 'roulette', 'wheel', 'plinko'] as const)('%s completes on Skip at once', (variant) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
     const onComplete = vi.fn();
-    render(<SpinAnimationPlayer variant="slots" result={result} speed="normal" onComplete={onComplete} />);
+    render(<SpinAnimationPlayer variant={variant} result={result} speed="normal" onComplete={onComplete} />);
 
     fireEvent.click(screen.getByText('Skip (Esc)'));
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(onComplete).toHaveBeenCalledTimes(1);
-  });
-
-  it('with reduced motion, shows the landed wheel at once and still holds it', () => {
-    const originalMatchMedia = window.matchMedia;
-    window.matchMedia = vi.fn((query: string) => ({
-      matches: true,
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    })) as unknown as typeof window.matchMedia;
-    try {
-      const onComplete = vi.fn();
-      const { container } = render(
-        <SpinAnimationPlayer variant="wheel" result={result} speed="normal" onComplete={onComplete} />
-      );
-      const strip = container.querySelector<HTMLElement>('[style*="translateY"]');
-      expect(strip?.style.transform).toBe('translateY(-76px)');
-      expect(onComplete).not.toHaveBeenCalled();
-
-      act(() => vi.advanceTimersByTime(LANDING_HOLD_MS));
-      expect(onComplete).toHaveBeenCalledTimes(1);
-    } finally {
-      window.matchMedia = originalMatchMedia;
-    }
-  });
-
-  it('never completes after unmount', () => {
-    const onComplete = vi.fn();
-    const { unmount } = render(
-      <SpinAnimationPlayer variant="slots" result={result} speed="normal" onComplete={onComplete} />
-    );
-
-    fireEvent.click(screen.getByText('land'));
-    unmount();
-    act(() => vi.advanceTimersByTime(LANDING_HOLD_MS * 2));
-    expect(onComplete).not.toHaveBeenCalled();
   });
 });

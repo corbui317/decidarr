@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { episodeName, type Episode } from '@decidarr/api-contracts';
 import { watchedApi } from '@/lib/api';
 import type { WatchedMediaType } from '@/lib/validation/watched';
 import { resolveItemImageUrls } from '@/lib/plex-image';
@@ -64,13 +65,15 @@ const PLAY_DEVICES: PlayDevice[] = [
 
 interface MovieCardProps {
   item: Item;
+  /** The drawn episode of a show; the play links then open it. */
+  episode?: Episode;
   tmdb?: TMDbData;
   isWatched?: boolean;
   onWatchedChange?: (watched: boolean) => void;
   playLinks?: PlayLinks | null;
 }
 
-export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChange, playLinks }: MovieCardProps) {
+export default function MovieCard({ item, episode, tmdb, isWatched = false, onWatchedChange, playLinks }: MovieCardProps) {
   const { isAdmin } = useAuth();
   const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
   const [watched, setWatched] = useState(isWatched);
@@ -237,6 +240,11 @@ export default function MovieCard({ item, tmdb, isWatched = false, onWatchedChan
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4 mb-4">
           <div className="min-w-0">
             <h2 className="text-xl sm:text-2xl font-bold text-white break-words">{item.title}</h2>
+            {episode && (
+              <p dir="auto" className="mt-1 text-decidarr-primary font-medium [overflow-wrap:anywhere]">
+                {episodeName(episode)}
+              </p>
+            )}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-gray-400 text-sm">
               {item.year && <span>{item.year}</span>}
               {runtime && <span>{formatRuntime(runtime)}</span>}

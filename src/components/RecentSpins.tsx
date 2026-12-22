@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { spinHistoryApi, SpinHistoryEntry } from '@/lib/api';
+import { episodeCode } from '@decidarr/api-contracts';
 import { plexImageUrl } from '@/lib/plex-image';
 import { formatRelativeTime } from '@/lib/format';
 import { Filters } from '@decidarr/api-contracts';
@@ -143,6 +144,7 @@ export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: Re
             <div className="flex-1 min-w-[8rem]">
               <p dir="auto" title={entry.title} className="text-white text-sm font-medium truncate">{entry.title}</p>
               <p className="text-gray-500 text-xs">
+                {entry.episode && episodeCode(entry.episode) ? `${episodeCode(entry.episode)} · ` : ''}
                 {entry.year ? `${entry.year} · ` : ''}
                 {formatRelativeTime(entry.spunAt)}
               </p>

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { mediaTypeWithEpisodeSchema, mongoIdSchema, tvSelectionModeSchema } from './shared';
+import { episodeSchema, mediaTypeWithEpisodeSchema, mongoIdSchema, tvSelectionModeSchema } from './shared';
 
 export const spinHistoryEntryParamsSchema = z.object({ id: mongoIdSchema });
 export type SpinHistoryEntryParams = z.infer<typeof spinHistoryEntryParamsSchema>;
@@ -19,6 +19,7 @@ export const spinHistoryCreateBodySchema = z.object({
   libraryIds: z.array(z.string()).default([]),
   filtersSnapshot: z.unknown().optional(),
   tvSelectionMode: tvSelectionModeSchema.nullish(),
+  episode: episodeSchema.optional(),
   poolSizeAtSpin: z.number().int().min(0).nullish(),
 });
 export type SpinHistoryCreateBody = z.infer<typeof spinHistoryCreateBodySchema>;
@@ -35,6 +36,7 @@ export const spinHistoryEntryResponseSchema = z.object({
   libraryIds: z.array(z.string()),
   filtersSnapshot: z.unknown().optional(),
   tvSelectionMode: tvSelectionModeSchema.optional(),
+  episode: episodeSchema.optional(),
   poolSizeAtSpin: z.number().optional(),
   spunAt: z.string(),
   createdAt: z.string(),

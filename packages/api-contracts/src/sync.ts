@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { appThemeSchema, animationStyleSchema, animationSpeedSchema, mediaTypeWithEpisodeSchema, tvSelectionModeSchema } from './shared';
+import { appThemeSchema, animationStyleSchema, animationSpeedSchema, mediaTypeWithEpisodeSchema, tvSelectionModeSchema, episodeSchema } from './shared';
 import { savedFiltersPreferenceSchema } from './filters';
 
 export const SYNC_SCHEMA_VERSION = 1;
@@ -90,6 +90,7 @@ export const spinHistoryContractSchema = z.object({
   libraryIds: z.array(z.string()),
   filtersSnapshot: z.record(z.string(), z.unknown()).optional(),
   tvSelectionMode: tvSelectionModeSchema.optional(),
+  episode: episodeSchema.optional(),
   poolSizeAtSpin: z.number().optional(),
   spunAt: z.string(),
 });

@@ -22,6 +22,30 @@ export type MediaType = z.infer<typeof mediaTypeSchema>;
 export const mediaTypeWithEpisodeSchema = z.enum(['movie', 'show', 'episode']);
 export type MediaTypeWithEpisode = z.infer<typeof mediaTypeWithEpisodeSchema>;
 
+/** The episode "Pick an Episode" drew from the picked show. */
+export const episodeSchema = z.object({
+  seasonNumber: z.number().int().optional(),
+  episodeNumber: z.number().int().optional(),
+  title: z.string(),
+});
+export type Episode = z.infer<typeof episodeSchema>;
+
+/** "Season 1, Episode 3: Open Wide, O Earth", as a result names the episode. */
+export function episodeName(episode: Episode): string {
+  const { seasonNumber, episodeNumber, title } = episode;
+  const numbers = [seasonNumber != null && `Season ${seasonNumber}`, episodeNumber != null && `Episode ${episodeNumber}`]
+    .filter(Boolean)
+    .join(', ');
+  return numbers ? `${numbers}: ${title}` : title;
+}
+
+/** "S1 E3"; empty when Plex numbers neither. */
+export function episodeCode({ seasonNumber, episodeNumber }: Episode): string {
+  return [seasonNumber != null && `S${seasonNumber}`, episodeNumber != null && `E${episodeNumber}`]
+    .filter(Boolean)
+    .join(' ');
+}
+
 export const tvSelectionModeSchema = z.enum(['show', 'episode']);
 export type TvSelectionMode = z.infer<typeof tvSelectionModeSchema>;
 

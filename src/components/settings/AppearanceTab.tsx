@@ -36,11 +36,14 @@ export default function AppearanceTab() {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   useEffect(() => {
+    // A superseded load (the effect runs twice in dev) must not overwrite a choice made since.
+    let stale = false;
     const loadData = async () => {
       setLoading(true);
       setError(null);
       try {
         const prefs = await userPreferencesApi.get();
+        if (stale) return;
 
         if (prefs.preferences.theme) {
           setSelectedTheme(prefs.preferences.theme as AppTheme);
@@ -61,14 +64,18 @@ export default function AppearanceTab() {
           setSpinHistoryStoreSnapshots(spinHistory.storeFilterSnapshot);
         }
       } catch (err) {
+        if (stale) return;
         const message = err instanceof Error ? err.message : 'Failed to load preferences';
         setError(message);
       } finally {
-        setLoading(false);
+        if (!stale) setLoading(false);
       }
     };
 
     loadData();
+    return () => {
+      stale = true;
+    };
   }, []);
 
   const handleSave = useCallback(async () => {
@@ -77,7 +84,7 @@ export default function AppearanceTab() {
     setSuccess(null);
 
     try {
-      await userPreferencesApi.update({
+      const { preferences } = await userPreferencesApi.update({
         theme: selectedTheme,
         defaultMediaType,
         tvSelectionMode,
@@ -89,6 +96,8 @@ export default function AppearanceTab() {
           storeFilterSnapshot: spinHistoryStoreSnapshots,
         },
       });
+      // The dashboard applies what the server stored, even if the theme write below fails.
+      window.dispatchEvent(new CustomEvent('decidarr:preferences-updated', { detail: preferences }));
 
       await saveTheme(selectedTheme);
       setSuccess('Preferences saved successfully');

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createApiClient } from '@decidarr/api-contracts';
+import { createApiClient, selectionResultResponseSchema } from '@decidarr/api-contracts';
 import type { Transport } from '@decidarr/api-contracts';
 
 /**
@@ -42,5 +42,24 @@ describe('mobile spin result (live bug 1)', () => {
     expect(result.stats.totalMatches).toBe(12);
     expect((result as unknown as { item?: unknown }).item).toBeUndefined();
     expect((result as unknown as { poolSize?: unknown }).poolSize).toBeUndefined();
+  });
+});
+
+describe('spin reply other titles', () => {
+  const reply = {
+    selection: { plexId: 'abc123', title: 'Alien', type: 'movie' },
+    playLinks: null,
+    stats: { totalMatches: 2 },
+  };
+
+  it('are optional, so a reply without them still parses', () => {
+    expect(selectionResultResponseSchema.parse(reply).otherTitles).toBeUndefined();
+  });
+
+  it('carry only a title and a poster reference', () => {
+    const otherTitles = [{ title: 'Heat', thumbPath: '/library/metadata/2/thumb/1', plexId: '2' }];
+    expect(selectionResultResponseSchema.parse({ ...reply, otherTitles }).otherTitles).toEqual([
+      { title: 'Heat', thumbPath: '/library/metadata/2/thumb/1' },
+    ]);
   });
 });

@@ -8,7 +8,8 @@ import { inputClass, inputStyle, labelClass } from '../shared';
 export interface IntegrationPanelProps {
   settings: SettingsResponse | null;
   onError: (error: string) => void;
-  onSuccess: (message: string) => void;
+  /** Resolves once the stored settings have been read again. */
+  onSuccess: (message: string) => void | Promise<void>;
   onClearMessages: () => void;
 }
 
@@ -97,7 +98,8 @@ export default function KeyedIntegration({
       await save(url, apiKey.trim() ? apiKey : undefined, checked);
       setApiKey('');
       setResult(null);
-      onSuccess(`${name} settings saved`);
+      // Stay busy until the reload: it resets the fields, so an edit made before it would be undone.
+      await onSuccess(`${name} settings saved`);
     } catch (err) {
       onError(err instanceof Error ? err.message : `Failed to save ${name} settings`);
     } finally {
@@ -129,6 +131,7 @@ export default function KeyedIntegration({
           id={`${id}-url`}
           type="url"
           value={url}
+          disabled={busy === 'saving'}
           onChange={(e) => {
             setUrl(e.target.value);
             setResult(null);
@@ -165,6 +168,7 @@ export default function KeyedIntegration({
             id={checkboxId}
             type="checkbox"
             checked={checked}
+            disabled={busy === 'saving'}
             onChange={(e) => setChecked(e.target.checked)}
             className="rounded border-decidarr-border bg-decidarr-surface text-decidarr-primary focus:ring-decidarr-primary focus:ring-offset-decidarr-dark"
           />

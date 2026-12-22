@@ -19,9 +19,9 @@ export {
 } from './utils';
 
 export { usePrefersReducedMotion } from './usePrefersReducedMotion';
-export type { SpinAnimationHandle } from './SpinAnimationHandle';
+export { useSpinLifecycle } from './useSpinLifecycle';
 
-export { SlotsAnimation } from './slots';
+export { SlotsAnimation, getSlotsRunMs } from './slots';
 export { RouletteAnimation } from './roulette';
 export { WheelOfFortuneAnimation } from './wheel';
 export { PlinkoAnimation } from './plinko';
