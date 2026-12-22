@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import type { SettingsResponse } from '@/lib/api';
+import { normalizeUrl } from '@/lib/security/normalize-url';
 import { inputClass, inputStyle, labelClass } from '../shared';
 
 export interface IntegrationPanelProps {
@@ -26,7 +27,7 @@ interface KeyedIntegrationProps extends Omit<IntegrationPanelProps, 'settings'> 
   children?: ReactNode;
 }
 
-const sameAddress = (a: string, b: string) => a.trim().replace(/\/+$/, '') === b.trim().replace(/\/+$/, '');
+const sameAddress = (a: string, b: string) => normalizeUrl(a) === normalizeUrl(b);
 
 /** The settings panel of an integration that is reached with a URL and an API key. */
 export default function KeyedIntegration({
@@ -60,16 +61,18 @@ export default function KeyedIntegration({
   const id = name.toLowerCase();
   const hasUrl = !!url.trim();
   const typedKey = apiKey.trim();
-  // A stored key is only ever sent to the address it was saved for.
+  // The panel keeps a stored key only for the address it was saved for.
   const keepsKey = !!stored?.hasKey && sameAddress(url, storedUrl);
   const canTest = hasUrl && !!typedKey;
   const canSave = hasUrl && (!!typedKey || keepsKey);
 
   let keyHint: string | null = null;
-  if (hasUrl && !typedKey) {
+  if (!hasUrl) {
+    if (storedUrl) keyHint = `Enter the ${name} URL to save.`;
+  } else if (!typedKey) {
     if (keepsKey) keyHint = 'Type the API key to test the connection.';
-    else if (stored?.hasKey) keyHint = 'The URL changed, so enter the API key again to save.';
-    else keyHint = 'Enter the API key to save.';
+    else if (stored?.hasKey) keyHint = 'The URL changed, so enter the API key again to test or save.';
+    else keyHint = 'Enter the API key to test or save.';
   }
 
   const handleTest = useCallback(async () => {

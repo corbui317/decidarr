@@ -48,6 +48,11 @@ describe('PUT /api/settings integration keys', () => {
     ['a refused URL', { tautulli: { url: 'http://169.254.169.254' } }],
     ['a refused Tautulli enable', { tautulli: { enabled: true } }],
   ])('saves nothing after %s, including what came earlier in the request', async (_, refused) => {
+    await put({
+      tmdb: { apiKey: 'old-tmdb-key-abcdefgh' },
+      overseerr: { url: 'http://192.168.1.31:5055', apiKey: 'old-overseerr-key' },
+    });
+
     const res = await put({
       tmdb: { apiKey: 'new-tmdb-key-abcdefgh' },
       syncFrequencyHours: 48,
@@ -57,9 +62,9 @@ describe('PUT /api/settings integration keys', () => {
     expect(res.status).toBe(400);
 
     const stored = await getOrCreateSettings();
-    expect(stored.getDecryptedTmdbKey()).toBeFalsy();
-    expect(stored.getDecryptedOverseerrKey()).toBeFalsy();
-    expect(stored.overseerrUrl).toBeFalsy();
+    expect(stored.getDecryptedTmdbKey()).toBe('old-tmdb-key-abcdefgh');
+    expect(stored.getDecryptedOverseerrKey()).toBe('old-overseerr-key');
+    expect(stored.overseerrUrl).toBe('http://192.168.1.31:5055');
     expect(stored.overseerrFilterEnabled).toBeFalsy();
     expect(stored.syncFrequencyHours).not.toBe(48);
   });

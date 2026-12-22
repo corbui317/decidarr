@@ -99,7 +99,7 @@ Updating to a version with this check drops any already-stored play it cannot ve
 |----------|---------|-------------|
 | `PORT` | 3100 | Port to expose the application |
 | `LOG_LEVEL` | info | Logging level: debug, info, warn, error |
-| `SECURE_COOKIES` | `true` in production | Set `false` only for local HTTP development |
+| `SECURE_COOKIES` | `true` in production | Set `false` only to use plain HTTP on your own network |
 | `DECIDARR_SECRET` | _(none)_ | **Required in production** - High-entropy secret that session and encryption keys are derived from, at least 32 characters (generate with `openssl rand -hex 32`). Without it, or with a shorter value, the server exits at boot. |
 | `DECIDARR_SETUP_SECRET` | _(none)_ | Recommended for public installs - one-time gate on first-run setup while `setupComplete` is `false` (generate with `openssl rand -hex 16`). Must be at least 16 characters or setup requests fail clearly; once setup is complete it is no longer checked. The correct secret is always accepted and never rate limited; wrong guesses are rate limited per client (or under a shared ceiling without `TRUST_PROXY`). |
 | `DECIDARR_ALLOW_PRIVATE_URLS` | false | **LAN opt-in** - Set to `true` if your Plex/Tautulli/Overseerr are on your local network (192.168.x.x, 10.x.x.x, 172.16-31.x.x) or on the same host (127.0.0.1). Private addresses are blocked by default for security. |

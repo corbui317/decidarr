@@ -33,7 +33,7 @@ describe.each(panels)('$name settings', ({ name, Panel, key, checkbox, field }) 
     );
   const keyField = () => screen.getByLabelText(`${name} API Key`) as HTMLInputElement;
   const save = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
-  const test_ = () => screen.getByRole('button', { name: 'Test Connection' }) as HTMLButtonElement;
+  const testButton = () => screen.getByRole('button', { name: 'Test Connection' }) as HTMLButtonElement;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -43,7 +43,7 @@ describe.each(panels)('$name settings', ({ name, Panel, key, checkbox, field }) 
   it('saves a checkbox change with the key field blank, leaving the key out', async () => {
     show(stored);
     expect(screen.getByText(stored.keyMasked)).toBeTruthy();
-    expect(test_().disabled).toBe(true);
+    expect(testButton().disabled).toBe(true);
     expect(screen.getByText('Type the API key to test the connection.')).toBeTruthy();
 
     fireEvent.click(screen.getByLabelText(checkbox));
@@ -56,13 +56,26 @@ describe.each(panels)('$name settings', ({ name, Panel, key, checkbox, field }) 
     show(stored);
     fireEvent.change(screen.getByLabelText(`${name} URL`), { target: { value: 'http://192.168.1.99:8181' } });
     expect(save().disabled).toBe(true);
-    expect(screen.getByText('The URL changed, so enter the API key again to save.')).toBeTruthy();
+    expect(screen.getByText('The URL changed, so enter the API key again to test or save.')).toBeTruthy();
+  });
+
+  it('takes the same address without its scheme as unchanged', () => {
+    show(stored);
+    fireEvent.change(screen.getByLabelText(`${name} URL`), { target: { value: '192.168.1.20:8181/' } });
+    expect(save().disabled).toBe(false);
+  });
+
+  it('says why an emptied URL cannot be saved', () => {
+    show(stored);
+    fireEvent.change(screen.getByLabelText(`${name} URL`), { target: { value: '' } });
+    expect(save().disabled).toBe(true);
+    expect(screen.getByText(`Enter the ${name} URL to save.`)).toBeTruthy();
   });
 
   it('needs a key when none is stored', () => {
     show(none);
     expect(save().disabled).toBe(true);
-    expect(screen.getByText('Enter the API key to save.')).toBeTruthy();
+    expect(screen.getByText('Enter the API key to test or save.')).toBeTruthy();
   });
 
   it('empties the key field after a save', async () => {
