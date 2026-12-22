@@ -5,19 +5,16 @@ import {
   useContext,
   useState,
   useEffect,
-  useCallback,
   useMemo,
   ReactNode,
 } from 'react';
-import { settingsApi, authApi, userPreferencesApi } from '@/lib/api';
+import { usePreferences } from './PreferencesContext';
 import type { AppTheme } from '@decidarr/api-contracts';
 
 export type { AppTheme };
 
 interface ThemeContextType {
   theme: AppTheme;
-  setTheme: (theme: AppTheme) => void;
-  saveTheme: (theme: AppTheme) => Promise<void>;
 }
 
 const ThemeContext = createContext<ThemeContextType | null>(null);
@@ -54,52 +51,15 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     applyTheme(theme);
   }, [theme]);
 
-  // On mount, sync theme from server settings (may update from localStorage default)
+  const { preferences } = usePreferences();
+  const preferred = preferences?.theme;
   useEffect(() => {
-    settingsApi.getStatus().then(status => {
-      if (!status.setupComplete) return;
+    if (!preferred) return;
+    setThemeState(preferred);
+    localStorage.setItem(STORAGE_KEY, preferred);
+  }, [preferred]);
 
-      authApi.getCurrentUser()
-        .then(({ preferences }) => {
-          const userTheme = preferences.theme as AppTheme;
-          if (userTheme && userTheme !== theme) {
-            setThemeState(userTheme);
-            localStorage.setItem(STORAGE_KEY, userTheme);
-          }
-        })
-        .catch(() => {
-          settingsApi.getSettings().then(settings => {
-            const serverTheme = settings.uiPreferences.theme as AppTheme;
-            if (serverTheme && serverTheme !== theme) {
-              setThemeState(serverTheme);
-              localStorage.setItem(STORAGE_KEY, serverTheme);
-            }
-          }).catch(() => {/* settings not available yet */});
-        });
-    }).catch(() => {/* status not available yet */});
-  // Only run once on mount
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const setTheme = useCallback((newTheme: AppTheme) => {
-    setThemeState(newTheme);
-    localStorage.setItem(STORAGE_KEY, newTheme);
-  }, []);
-
-  // Persist theme to user preferences (admin defaults updated separately in SettingsModal)
-  const saveTheme = useCallback(async (newTheme: AppTheme) => {
-    setTheme(newTheme);
-    try {
-      await userPreferencesApi.update({ theme: newTheme });
-    } catch {
-      // Local theme still applied; server sync is best-effort
-    }
-  }, [setTheme]);
-
-  const value = useMemo(
-    () => ({ theme, setTheme, saveTheme }),
-    [theme, setTheme, saveTheme]
-  );
+  const value = useMemo(() => ({ theme }), [theme]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

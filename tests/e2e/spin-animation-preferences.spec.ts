@@ -113,6 +113,16 @@ test.describe('Saved spin animation preferences', () => {
     }
   });
 
+  test('a saved default media type changes the dashboard at once', async ({ page }) => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByLabel('Default Media Type').selectOption('show');
+    await page.getByRole('button', { name: 'Save Preferences' }).click();
+    await expect(page.getByText('Preferences saved successfully')).toBeVisible();
+    await closeSettings(page);
+    await expect(page.getByRole('group', { name: 'Movies' })).toBeHidden();
+    await expect(spinButton(page)).toBeDisabled();
+  });
+
   test('closing Settings without saving keeps the saved style', async ({ page }) => {
     await save(page, { style: 'Wheel of Fortune' });
     await chooseInSettings(page, { style: 'Roulette Wheel' });

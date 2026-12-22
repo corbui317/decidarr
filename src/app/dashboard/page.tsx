@@ -1,16 +1,14 @@
 'use client';
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useEffectEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  authApi,
   watchedApi,
   SpinHistoryEntry,
-  AnimationStyle,
-  AnimationSpeed,
 } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import { usePreferences } from '@/context/PreferencesContext';
 import Header from '@/components/Header';
 import SpinControls from '@/components/SpinControls';
 import SpinAnimationPlayer from '@/components/SpinAnimationPlayer';
@@ -40,8 +38,9 @@ export default function Dashboard() {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [tvSelectionMode, setTvSelectionMode] = useState<TvSelectionMode>('show');
-  const [animationStyle, setAnimationStyle] = useState<AnimationStyle>('slots');
-  const [animationSpeed, setAnimationSpeed] = useState<AnimationSpeed>('normal');
+  const { preferences } = usePreferences();
+  const animationStyle = preferences?.animationStyle ?? 'slots';
+  const animationSpeed = preferences?.animationSpeed ?? 'normal';
   const [resultWatched, setResultWatched] = useState<boolean | null>(null);
 
   const {
@@ -81,44 +80,6 @@ export default function Dashboard() {
       router.replace('/');
     }
   }, [isAuthenticated, authLoading, router]);
-
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    authApi
-      .getCurrentUser()
-      .then(({ preferences }) => {
-        setAnimationStyle(preferences.animationStyle ?? 'slots');
-        setAnimationSpeed(preferences.animationSpeed ?? 'normal');
-        setTvSelectionMode(preferences.tvSelectionMode ?? 'show');
-        if (preferences.defaultMediaType) {
-          setMediaType(preferences.defaultMediaType);
-        }
-      })
-      .catch(() => {});
-  }, [isAuthenticated]);
-
-  useEffect(() => {
-    const handlePreferencesUpdated = (event: Event) => {
-      const detail = (event as CustomEvent<{
-        animationStyle?: AnimationStyle;
-        animationSpeed?: AnimationSpeed;
-        tvSelectionMode?: TvSelectionMode;
-      }>).detail;
-
-      if (detail?.animationStyle) {
-        setAnimationStyle(detail.animationStyle);
-      }
-      if (detail?.animationSpeed) {
-        setAnimationSpeed(detail.animationSpeed);
-      }
-      if (detail?.tvSelectionMode) {
-        setTvSelectionMode(detail.tvSelectionMode);
-      }
-    };
-
-    window.addEventListener('decidarr:preferences-updated', handlePreferencesUpdated);
-    return () => window.removeEventListener('decidarr:preferences-updated', handlePreferencesUpdated);
-  }, []);
 
   useEffect(() => {
     const plexId = result?.selection.plexId;
@@ -184,6 +145,20 @@ export default function Dashboard() {
     resetResult();
     setFilters(DEFAULT_FILTERS);
   }, [resetResult]);
+
+  // Saved choices are where the dashboard starts: it can be changed here without saving, until
+  // the saved value itself changes.
+  const applyDefaultMediaType = useEffectEvent((type: MediaType) => {
+    if (type !== mediaType) handleMediaTypeChange(type);
+  });
+  const savedMediaType = preferences?.defaultMediaType;
+  useEffect(() => {
+    if (savedMediaType) applyDefaultMediaType(savedMediaType);
+  }, [savedMediaType]);
+  const savedTvSelectionMode = preferences?.tvSelectionMode;
+  useEffect(() => {
+    if (savedTvSelectionMode) setTvSelectionMode(savedTvSelectionMode);
+  }, [savedTvSelectionMode]);
 
   const spinDisabled =
     selectedLibraries.length === 0 || loadingPoolCount || poolCount === 0;

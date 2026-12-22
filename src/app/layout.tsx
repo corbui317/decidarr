@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { AppProvider } from '@/context/AppContext';
+import { PreferencesProvider } from '@/context/PreferencesContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import ErrorLogger from '@/components/ErrorLogger';
@@ -51,11 +52,13 @@ export default function RootLayout({
           <ErrorBoundary>
             <AppProvider>
               <AuthProvider>
-                <ThemeProvider>
-                  <ErrorLogger />
-                  <PwaRegistration />
-                  {children}
-                </ThemeProvider>
+                <PreferencesProvider>
+                  <ThemeProvider>
+                    <ErrorLogger />
+                    <PwaRegistration />
+                    {children}
+                  </ThemeProvider>
+                </PreferencesProvider>
               </AuthProvider>
             </AppProvider>
           </ErrorBoundary>
