@@ -183,7 +183,6 @@ export const adminUsersApi = {
 };
 
 export const userPreferencesApi = {
-  get: () => client.preferences.get(),
   update: client.preferences.update,
   updateSpinHistory: client.preferences.updateSpinHistory,
 };

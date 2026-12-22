@@ -16,6 +16,19 @@ import type { MediaType, TvSelectionMode, PreferenceContract } from '@decidarr/a
 import LoadingSpinner from '@/components/LoadingSpinner';
 import { inputClass, inputStyle, labelClass } from './shared';
 
+/** What the form shows for these preferences, with a default for whatever was never saved. */
+function formValues(preferences: PreferenceContract, currentTheme: AppTheme) {
+  return {
+    theme: preferences.theme ?? currentTheme,
+    defaultMediaType: preferences.defaultMediaType ?? 'movie',
+    tvSelectionMode: preferences.tvSelectionMode ?? 'show',
+    animationStyle: preferences.animationStyle ?? 'slots',
+    animationSpeed: preferences.animationSpeed ?? 'normal',
+    // Optional in the contract only for older mobile clients; this server always sends it.
+    spinHistory: preferences.spinHistory ?? { enabled: true, retentionLimit: 50, storeFilterSnapshot: true },
+  };
+}
+
 export default function AppearanceTab() {
   const { preferences } = usePreferences();
 
@@ -37,17 +50,18 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
-  const [selectedTheme, setSelectedTheme] = useState<AppTheme>(preferences.theme ?? currentTheme);
-  const [defaultMediaType, setDefaultMediaType] = useState<MediaType>(preferences.defaultMediaType ?? 'movie');
-  const [tvSelectionMode, setTvSelectionMode] = useState<TvSelectionMode>(preferences.tvSelectionMode ?? 'show');
-  const [animationStyle, setAnimationStyle] = useState<AnimationStyle>(preferences.animationStyle ?? 'slots');
-  const [animationSpeed, setAnimationSpeed] = useState<AnimationSpeed>(preferences.animationSpeed ?? 'normal');
+  const initial = formValues(preferences, currentTheme);
+  const [selectedTheme, setSelectedTheme] = useState<AppTheme>(initial.theme);
+  const [defaultMediaType, setDefaultMediaType] = useState<MediaType>(initial.defaultMediaType);
+  const [tvSelectionMode, setTvSelectionMode] = useState<TvSelectionMode>(initial.tvSelectionMode);
+  const [animationStyle, setAnimationStyle] = useState<AnimationStyle>(initial.animationStyle);
+  const [animationSpeed, setAnimationSpeed] = useState<AnimationSpeed>(initial.animationSpeed);
 
-  // Optional in the contract only for older mobile clients; this server always sends it.
-  const spinHistory = preferences.spinHistory ?? { enabled: true, retentionLimit: 50, storeFilterSnapshot: true };
-  const [spinHistoryEnabled, setSpinHistoryEnabled] = useState(spinHistory.enabled);
-  const [spinHistoryRetention, setSpinHistoryRetention] = useState(spinHistory.retentionLimit);
-  const [spinHistoryStoreSnapshots, setSpinHistoryStoreSnapshots] = useState(spinHistory.storeFilterSnapshot);
+  const [spinHistoryEnabled, setSpinHistoryEnabled] = useState(initial.spinHistory.enabled);
+  const [spinHistoryRetention, setSpinHistoryRetention] = useState(initial.spinHistory.retentionLimit);
+  const [spinHistoryStoreSnapshots, setSpinHistoryStoreSnapshots] = useState(
+    initial.spinHistory.storeFilterSnapshot
+  );
   const [clearingHistory, setClearingHistory] = useState(false);
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
@@ -57,18 +71,30 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
     setSuccess(null);
 
     try {
-      await save({
+      const before = formValues(preferences, currentTheme);
+      const chosen = {
         theme: selectedTheme,
         defaultMediaType,
         tvSelectionMode,
         animationStyle,
         animationSpeed,
-        spinHistory: {
+      };
+      // Only what was changed here is sent.
+      const changes: Parameters<typeof save>[0] = Object.fromEntries(
+        Object.entries(chosen).filter(([key, value]) => before[key as keyof typeof chosen] !== value)
+      );
+      if (
+        spinHistoryEnabled !== before.spinHistory.enabled ||
+        spinHistoryRetention !== before.spinHistory.retentionLimit ||
+        spinHistoryStoreSnapshots !== before.spinHistory.storeFilterSnapshot
+      ) {
+        changes.spinHistory = {
           enabled: spinHistoryEnabled,
           retentionLimit: spinHistoryRetention,
           storeFilterSnapshot: spinHistoryStoreSnapshots,
-        },
-      });
+        };
+      }
+      await save(changes);
       setSuccess('Preferences saved successfully');
       setTimeout(() => setSuccess(null), 3000);
     } catch (err) {
@@ -86,6 +112,8 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
     spinHistoryEnabled,
     spinHistoryRetention,
     spinHistoryStoreSnapshots,
+    preferences,
+    currentTheme,
     save,
   ]);
 

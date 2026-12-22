@@ -50,7 +50,7 @@ describe('AppearanceTab - Independent State', () => {
     vi.clearAllMocks();
   });
 
-  it('loads its own data and saves independently', async () => {
+  it('shows the current preferences and saves them', async () => {
     const user = userEvent.setup();
 
     // Tab shows the current preferences

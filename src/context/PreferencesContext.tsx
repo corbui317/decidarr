@@ -14,7 +14,10 @@ type PreferenceChanges = Parameters<typeof userPreferencesApi.update>[0];
 interface PreferencesContextType {
   /** Null until they have arrived, and while nobody is signed in. */
   preferences: PreferenceContract | null;
-  /** Rejects, changing nothing, when the server does not store them. */
+  /**
+   * Stores only the fields given, so a choice made since on another device is not written over.
+   * Rejects, changing nothing, when the server does not store them.
+   */
   save: (changes: PreferenceChanges) => Promise<void>;
 }
 
@@ -28,10 +31,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   const save = useCallback(
     async (changes: PreferenceChanges) => {
-      const reply = await userPreferencesApi.update(changes);
-      if (loaded) setSaved({ after: loaded, preferences: reply.preferences });
+      // The server refuses an empty update; saving what is already there still counts as a save.
+      const stored =
+        Object.keys(changes).length > 0 ? (await userPreferencesApi.update(changes)).preferences : { ...preferences };
+      if (loaded) setSaved({ after: loaded, preferences: stored });
     },
-    [loaded]
+    [loaded, preferences]
   );
 
   const value = useMemo(() => ({ preferences, save }), [preferences, save]);

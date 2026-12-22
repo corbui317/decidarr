@@ -79,10 +79,12 @@ describe('Preferences', () => {
     app();
     await screen.findByLabelText('Spin Animation');
 
+    await userEvent.selectOptions(style(), 'slots');
     await userEvent.click(screen.getByRole('button', { name: 'Save Preferences' }));
 
     await waitFor(() => expect(theme()).toBe('poker'));
-    expect(userPreferencesApi.update).toHaveBeenCalledTimes(1);
+    // Only what was changed is sent, so a choice made on another device survives.
+    expect(vi.mocked(userPreferencesApi.update).mock.calls).toEqual([[{ animationStyle: 'slots' }]]);
   });
 
   it('changes nothing when a save fails', async () => {

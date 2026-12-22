@@ -155,10 +155,10 @@ export default function Dashboard() {
   useEffect(() => {
     if (savedMediaType) applyDefaultMediaType(savedMediaType);
   }, [savedMediaType]);
-  const savedTvSelectionMode = preferences?.tvSelectionMode;
+  // Any save puts the saved TV mode back, over one restored from spin history.
   useEffect(() => {
-    if (savedTvSelectionMode) setTvSelectionMode(savedTvSelectionMode);
-  }, [savedTvSelectionMode]);
+    if (preferences) setTvSelectionMode(preferences.tvSelectionMode ?? 'show');
+  }, [preferences]);
 
   const spinDisabled =
     selectedLibraries.length === 0 || loadingPoolCount || poolCount === 0;
@@ -169,6 +169,12 @@ export default function Dashboard() {
 
   if (!isAuthenticated) {
     return null;
+  }
+
+  // Right after Sign-in they are still on their way. Waiting keeps them from arriving late and
+  // clearing what the person has already chosen.
+  if (!preferences) {
+    return <LoadingScreen unreachable={unreachable} />;
   }
 
   return (
