@@ -123,6 +123,19 @@ describe('mobile Settings libraries', () => {
     expect(screen.queryByText(/Plex is unreachable/)).toBeNull();
   });
 
+  it('stays quiet when the person signs out: no load, no "Sign in again"', async () => {
+    const view = render(show());
+    await screen.findByRole('button', { name: 'Films' });
+    api.getSections.mockImplementation(() => fail(401, 'Unauthorized'));
+
+    app.auth = { ...app.auth, user: null };
+    view.rerender(show());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(api.getSections).toHaveBeenCalledTimes(1);
+    expect(alert).not.toHaveBeenCalled();
+  });
+
   it.each(['load', 'save'])('leads to sign-in when the server answers a %s with 401', async (which) => {
     (which === 'load' ? api.getSections : api.updatePreferences).mockImplementation(() => fail(401, 'Unauthorized'));
     render(show());

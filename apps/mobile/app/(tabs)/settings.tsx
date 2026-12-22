@@ -52,7 +52,8 @@ export default function SettingsScreen() {
       else if (mine.length === cached.length && mine.every((id) => cached.includes(id))) chosen.current = null;
     }
 
-    if (!auth.isOnline) return;
+    // Signed out or signing out: there is nothing to load, and a 401 would be no news.
+    if (!auth.user || !auth.isOnline) return;
 
     setLoading(true);
     setLoadError(null);
@@ -66,7 +67,7 @@ export default function SettingsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [auth.isOnline, handleFailure]);
+  }, [auth.user, auth.isOnline, handleFailure]);
 
   useEffect(() => {
     loadLibraries();

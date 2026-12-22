@@ -102,7 +102,7 @@ The payload is the body the matching REST route takes: `PreferencesPutBody` for 
 **`SyncChange`**
 
 - Append-only change record scoped by `userId`.
-- Compound index `{ userId: 1, cursor: 1 }`.
+- Compound index `{ userId: 1, seq: 1 }`.
 - Cursor is opaque and server-generated; clients must not parse it.
 - Retention period must exceed the maximum supported offline duration.
 - If a client cursor predates retention, API returns `full_resync_required`.

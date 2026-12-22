@@ -39,7 +39,7 @@ export interface SyncSnapshot {
 
 /**
  * Every sync rule of the app. A sync runs only for an event (signed in, online again,
- * "Sync now"), one at a time, and finishing one never starts another.
+ * app reopened, after a Spin, "Sync now"), one at a time, and finishing one never starts another.
  */
 export function createSyncEngine({ api, storage, now, getAccessToken, onSignInRequired }: SyncDeps) {
   let signedIn = false;
