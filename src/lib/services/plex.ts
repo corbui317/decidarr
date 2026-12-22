@@ -256,7 +256,7 @@ export class PlexService {
 
     return episodes.map((ep: Record<string, unknown>) => ({
       plexId: ep.ratingKey as string,
-      title: ep.title as string,
+      title: (ep.title as string | undefined) ?? 'Untitled episode',
       seasonNumber: ep.parentIndex as number | undefined,
       episodeNumber: ep.index as number | undefined,
     }));

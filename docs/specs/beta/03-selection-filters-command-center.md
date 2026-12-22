@@ -2,7 +2,7 @@
 
 ## Status
 
-**Shipped** — dashboard roulette, filters, pool count, random selection, and result playback are implemented. TV episode mode and saved UI defaults are partial.
+**Shipped** — dashboard roulette, filters, pool count, random selection, and result playback are implemented. Saved UI defaults are partial.
 
 ## Implementation Snapshot
 
@@ -26,7 +26,6 @@
 
 ### Partial
 
-- `tvSelectionMode: 'episode'` is stored in settings and accepted by API but dashboard always passes `'show'` for TV spins; `PlexService.getShowEpisodes()` exists but random route selects show-level items.
 - `defaultMediaType` and `tvSelectionMode` saved in settings; dashboard initializes `mediaType` to `'movie'` locally without reading server prefs.
 - Award categories endpoint exists; filter UI integration depends on TMDb configuration.
 
@@ -149,7 +148,7 @@ Returns TMDb award category metadata for filter UI when configured.
 
 ### Partial / Target
 
-- [ ] TV episode-level selection when mode is `episode`.
+- [x] TV episode-level selection when mode is `episode`.
 - [ ] Dashboard respects saved `defaultMediaType`.
 
 ## 5. Edge Cases

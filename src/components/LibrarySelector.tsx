@@ -12,6 +12,12 @@ interface Section {
   type: string;
 }
 
+interface SyncError {
+  message: string;
+  /** Plex refused the token: only signing in again helps. */
+  signIn: boolean;
+}
+
 interface LibrarySelectorProps {
   selectedLibraries: string[];
   onSelect: (libraries: string[]) => void;
@@ -32,7 +38,7 @@ export default function LibrarySelector({
   // Syncs in flight per library: the row can be toggled again while one runs, so more than one can overlap.
   const [syncCounts, setSyncCounts] = useState<Record<string, number>>({});
 
-  const [syncErrors, setSyncErrors] = useState<Record<string, { message: string; signIn: boolean } | undefined>>({});
+  const [syncErrors, setSyncErrors] = useState<Record<string, SyncError | undefined>>({});
   // Only the latest sync of a library decides its message: an older one may still be in flight.
   const latestSync = useRef<Record<string, number>>({});
 
@@ -82,7 +88,9 @@ export default function LibrarySelector({
     setSyncCounts((prev) => ({ ...prev, [sectionId]: (prev[sectionId] ?? 0) + 1 }));
     const run = (latestSync.current[sectionId] ?? 0) + 1;
     latestSync.current[sectionId] = run;
-    const settle = (error?: { message: string; signIn: boolean }) => {
+    // Cleared first, so a repeat of the same failure is announced again.
+    setSyncErrors((prev) => ({ ...prev, [sectionId]: undefined }));
+    const settle = (error?: SyncError) => {
       if (latestSync.current[sectionId] === run) setSyncErrors((prev) => ({ ...prev, [sectionId]: error }));
     };
     try {

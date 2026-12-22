@@ -16,16 +16,15 @@ test('"Pick an Episode" names the episode in the result and in Recent Spins', as
     return res.status;
   });
   expect(switched).toBe(200);
-  const saved = await page.evaluate(async () => {
-    const res = await fetch('/api/users/me/preferences', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tvSelectionMode: 'episode', defaultMediaType: 'show' }),
-    });
-    return res.status;
-  });
-  expect(saved).toBe(200);
   await page.reload();
+
+  // Saved in Settings and used by the very next Spin, with no reload.
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByLabel('TV Selection Mode').selectOption({ label: 'Pick an Episode' });
+  await page.getByRole('button', { name: 'Save Preferences' }).click();
+  await expect(page.getByText('Preferences saved successfully')).toBeVisible();
+  await page.getByRole('button', { name: 'Close settings' }).click();
+  await page.getByRole('button', { name: 'TV Shows', exact: true }).click();
 
   const library = page.getByRole('group', { name: 'TV Shows' }).getByRole('button').first();
   if ((await library.getAttribute('aria-pressed')) !== 'true') await library.click();
@@ -37,9 +36,4 @@ test('"Pick an Episode" names the episode in the result and in Recent Spins', as
 
   await expect(page.getByText(/^Season 1, Episode [123]: Fake Episode [123]$/)).toBeVisible();
   await expect(page.getByText(/^S1 E[123] · /).first()).toBeVisible();
-  if (process.env.E2E_SHOTS) {
-    await page.screenshot({ path: `${process.env.E2E_SHOTS}/episode-desktop.png`, fullPage: true });
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.screenshot({ path: `${process.env.E2E_SHOTS}/episode-phone.png`, fullPage: true });
-  }
 });
