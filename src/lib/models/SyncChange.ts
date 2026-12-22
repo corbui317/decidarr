@@ -3,6 +3,8 @@ import type { SyncEntityType } from '@decidarr/api-contracts';
 
 export interface ISyncChange extends Document {
   userId: Types.ObjectId;
+  /** Position in this user's feed; absent on changes stored before the feed was numbered. */
+  seq?: number;
   cursor: string;
   entityType: SyncEntityType;
   entityId: string;
@@ -16,6 +18,7 @@ export interface ISyncChange extends Document {
 const syncChangeSchema = new mongoose.Schema<ISyncChange>(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    seq: { type: Number },
     cursor: { type: String, required: true, unique: true },
     entityType: {
       type: String,
@@ -31,8 +34,7 @@ const syncChangeSchema = new mongoose.Schema<ISyncChange>(
   { timestamps: { createdAt: true, updatedAt: false } }
 );
 
-syncChangeSchema.index({ userId: 1, cursor: 1 });
-syncChangeSchema.index({ userId: 1, changedAt: 1 });
+syncChangeSchema.index({ userId: 1, seq: 1 }, { unique: true, partialFilterExpression: { seq: { $type: 'number' } } });
 
 export const SyncChange: Model<ISyncChange> =
   mongoose.models.SyncChange || mongoose.model<ISyncChange>('SyncChange', syncChangeSchema);

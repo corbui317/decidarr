@@ -13,7 +13,7 @@ import { SyncEntityRevision } from '@/lib/models/SyncEntityRevision';
 import { AppliedSyncMutation } from '@/lib/models/AppliedSyncMutation';
 import { WatchedItem } from '@/lib/models/WatchedItem';
 import { SpinHistoryEntry } from '@/lib/models/SpinHistoryEntry';
-import { IUser } from '@/lib/models/User';
+import { IUser, User } from '@/lib/models/User';
 import { DomainError } from '@/lib/request/errors';
 import {
   deleteSpin,
@@ -30,20 +30,47 @@ import { createLogger } from '@/lib/logger';
 
 const logger = createLogger('Sync');
 
-export async function buildBootstrap(user: IUser): Promise<SyncBootstrapResponse> {
-  const userId = user._id as Types.ObjectId;
-  const [watched, spinHistory] = await Promise.all([
+/**
+ * A feed cursor: the last number the client has, and when it was told so. Every change after it
+ * is newer than that moment, so a cursor younger than the retention period has lost nothing.
+ */
+function cursorAt(seq: number, issuedAt: Date = new Date()): string {
+  return `${seq}.${issuedAt.getTime()}`;
+}
+
+async function latestCursor(userId: Types.ObjectId): Promise<string> {
+  const latest = await SyncChangeModel.findOne({ userId, seq: { $exists: true } })
+    .sort({ seq: -1 })
+    .lean();
+  return cursorAt(latest?.seq ?? 0);
+}
+
+/** The number to read after; refuses a cursor this feed did not issue or can no longer serve. */
+async function seqAfter(userId: Types.ObjectId, cursor: string): Promise<number> {
+  const match = /^(\d+)\.(\d+)$/.exec(cursor);
+  const retentionCutoff = Date.now() - SYNC_CHANGE_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+  if (match && Number(match[2]) >= retentionCutoff) {
+    const seq = Number(match[1]);
+    if (seq === 0 || (await SyncChangeModel.exists({ userId, seq }))) return seq;
+  }
+  throw new DomainError('FULL_RESYNC_REQUIRED');
+}
+
+export async function buildBootstrap(userId: Types.ObjectId): Promise<SyncBootstrapResponse> {
+  // Taken before the data is read: a write during the snapshot is sent again rather than missed.
+  const cursor = await latestCursor(userId);
+  const [user, watched, spinHistory] = await Promise.all([
+    User.findById(userId),
     WatchedItem.find({ userId }).sort({ watchedAt: -1 }).limit(500).lean(),
     SpinHistoryEntry.find({ userId }).sort({ spunAt: -1 }).limit(500).lean(),
   ]);
-
-  const latestChange = await SyncChangeModel.findOne({ userId })
-    .sort({ changedAt: -1 })
-    .lean();
+  if (!user) {
+    throw new DomainError('UNAUTHENTICATED');
+  }
 
   return {
     schemaVersion: SYNC_SCHEMA_VERSION,
-    cursor: latestChange?.cursor ?? '',
+    cursor,
     serverTime: new Date().toISOString(),
     entities: {
       preferences: toPreferenceContract(user),
@@ -58,34 +85,10 @@ export async function getChanges(
   cursor: string | null,
   limit: number
 ): Promise<{ changes: SyncChange[]; nextCursor: string; hasMore: boolean }> {
-  const retentionCutoff = new Date(
-    Date.now() - SYNC_CHANGE_RETENTION_DAYS * 24 * 60 * 60 * 1000
-  );
+  const after = cursor === null ? 0 : await seqAfter(userId, cursor);
 
-  if (cursor) {
-    const cursorDoc = await SyncChangeModel.findOne({ userId, cursor }).lean();
-    if (!cursorDoc) {
-      const error = new Error('full_resync_required');
-      (error as Error & { statusCode?: number }).statusCode = 410;
-      throw error;
-    }
-    if (cursorDoc.changedAt < retentionCutoff) {
-      const error = new Error('full_resync_required');
-      (error as Error & { statusCode?: number }).statusCode = 410;
-      throw error;
-    }
-  }
-
-  const query: Record<string, unknown> = { userId };
-  if (cursor) {
-    const cursorDoc = await SyncChangeModel.findOne({ userId, cursor }).lean();
-    if (cursorDoc) {
-      query.changedAt = { $gt: cursorDoc.changedAt };
-    }
-  }
-
-  const docs = await SyncChangeModel.find(query)
-    .sort({ changedAt: 1 })
+  const docs = await SyncChangeModel.find({ userId, seq: { $gt: after } })
+    .sort({ seq: 1 })
     .limit(limit + 1)
     .lean();
 
@@ -96,7 +99,7 @@ export async function getChanges(
   const changes = page.map(
     (doc) =>
       ({
-        cursor: doc.cursor,
+        cursor: cursorAt(doc.seq!, doc.changedAt),
         entityType: doc.entityType,
         entityId: doc.entityId,
         operation: doc.operation,
@@ -106,7 +109,8 @@ export async function getChanges(
       }) as SyncChange
   );
 
-  const nextCursor = page.length > 0 ? page[page.length - 1].cursor : cursor ?? '';
+  const last = page[page.length - 1];
+  const nextCursor = cursorAt(last?.seq ?? after, hasMore ? last.changedAt : undefined);
 
   return { changes, nextCursor, hasMore };
 }
@@ -220,8 +224,7 @@ export async function applyMutations(
     }
   }
 
-  const latestChange = await SyncChangeModel.findOne({ userId }).sort({ changedAt: -1 }).lean();
-  return { results, nextCursor: latestChange?.cursor ?? '' };
+  return { results, nextCursor: await latestCursor(userId) };
 }
 
 export async function backfillSyncRevisions(userId: Types.ObjectId): Promise<void> {
