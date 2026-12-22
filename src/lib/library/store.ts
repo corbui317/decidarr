@@ -350,6 +350,10 @@ async function fetchAndStore(access: LibraryAccess, libraryId: string): Promise<
 
   const expiresAt = new Date(lastSyncedAt.getTime() + settings.syncFrequencyHours * 60 * 60 * 1000);
 
+  // The shared metadata outlives the sync interval, which the visible set's expiry drives:
+  // the next sync needs what enrichment already found, and which items it has already tried.
+  const keptUntil = new Date(lastSyncedAt.getTime() + METADATA_RETENTION_MS);
+
   // Shared metadata first: until the visible set is written, reads intersect the old set with a superset.
   await storage.writeLibrary(server, {
     libraryId,
@@ -357,7 +361,7 @@ async function fetchAndStore(access: LibraryAccess, libraryId: string): Promise<
     mediaType: section.type,
     items: [...fresh, ...keptForOthers],
     lastSyncedAt,
-    expiresAt,
+    expiresAt: keptUntil,
   });
   await storage.writeVisibility(server, access.userId, {
     libraryId,
@@ -405,29 +409,39 @@ function mergeExistingEnrichment(items: ILibraryItem[], existingItems?: ILibrary
   }
 }
 
+/** How long shared metadata is kept after its last sync; longer than the longest sync interval. */
+const METADATA_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
 const ENRICHMENT_RETRY_HOURS = 24;
 const ENRICHMENT_BATCH_SIZE = 50;
 
-function isItemUnenriched(item: ILibraryItem): boolean {
-  if (item.enrichedAt && item.tmdbId) return false;
-  if (item.attemptedEnrichmentAt) {
-    const hoursSinceAttempt = (Date.now() - item.attemptedEnrichmentAt.getTime()) / (1000 * 60 * 60);
-    if (hoursSinceAttempt < ENRICHMENT_RETRY_HOURS) return false;
-  }
-  return true;
+/** When TMDb was last asked about this item; 0 when it never was. */
+const lastTried = (item: ILibraryItem) => (item.attemptedEnrichmentAt ?? item.enrichedAt)?.getTime() ?? 0;
+
+/** Whether TMDb could still add something, and has not been asked in the last day. */
+function isDueForEnrichment(item: ILibraryItem): boolean {
+  const complete = item.tmdbId && item.contentRating && item.rating && item.studio;
+  return !complete && Date.now() - lastTried(item) >= ENRICHMENT_RETRY_HOURS * 60 * 60 * 1000;
 }
 
-/** Fills TMDb ids, ratings, certifications and studios into up to one batch of unenriched items, in place. */
+/**
+ * Fills TMDb ids, ratings, certifications and studios into up to one batch of items, in place.
+ * Never-tried items go first, then the longest-untried, so successive syncs reach every item.
+ */
 async function enrichWithTmdb(items: ILibraryItem[], mediaType: MediaType, settings: ISettings): Promise<void> {
   const tmdbApiKey = settings.getDecryptedTmdbKey();
   if (!tmdbApiKey) return;
 
-  const itemsToEnrich = items.filter(isItemUnenriched).slice(0, ENRICHMENT_BATCH_SIZE);
+  const itemsToEnrich = items
+    .filter(isDueForEnrichment)
+    .sort((a, b) => lastTried(a) - lastTried(b))
+    .slice(0, ENRICHMENT_BATCH_SIZE);
   if (itemsToEnrich.length === 0) return;
 
   try {
     const enrichments = await new TMDbService(tmdbApiKey).enrichBatch(
       itemsToEnrich.map((item) => ({
+        tmdbId: item.tmdbId ? Number(item.tmdbId) : undefined,
         title: item.title,
         year: item.year,
         contentRating: item.contentRating,
@@ -439,11 +453,11 @@ async function enrichWithTmdb(items: ILibraryItem[], mediaType: MediaType, setti
 
     enrichments.forEach((enrichment, i) => {
       const item = itemsToEnrich[i];
-      let enriched = false;
+      item.attemptedEnrichmentAt = new Date();
 
       if (enrichment.tmdbId && !item.tmdbId) {
         item.tmdbId = String(enrichment.tmdbId);
-        enriched = true;
+        item.enrichedAt = item.attemptedEnrichmentAt;
       }
       if (enrichment.certification && !item.contentRating) {
         item.contentRating = enrichment.certification;
@@ -460,12 +474,6 @@ async function enrichWithTmdb(items: ILibraryItem[], mediaType: MediaType, setti
           item.studio = enrichment.studios[0];
           item.studios = enrichment.studios;
         }
-      }
-
-      if (enriched) {
-        item.enrichedAt = new Date();
-      } else {
-        item.attemptedEnrichmentAt = new Date();
       }
     });
   } catch (err) {

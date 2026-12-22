@@ -428,9 +428,10 @@ describe('A restriction the Admin tightens in Plex reaches the Friend within the
     await signInAs(friend);
     await loadItems();
 
-    // Everything expires; the TTL monitor deletes the chunks first and the headers later.
-    advance(24 * 60 * 60 * 1000 + 1);
+    // Everything expires, shared metadata last; the TTL monitor deletes the chunks first and the headers later.
+    advance(31 * 24 * 60 * 60 * 1000);
     await LibraryChunk.deleteMany({});
+    await signInAs(friend);
 
     // The Friend's sync reads the expired library and the Admin's expired set.
     expect(titles((await loadItems()).items)).toEqual(titles(FRIEND_VIEW));
