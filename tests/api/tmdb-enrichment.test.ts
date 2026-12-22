@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { clearDatabase } from '../helpers/mongo';
-import { seedConfiguredSettings, authenticateTestSession, clearTestCookies } from '../helpers/auth';
+import { seedConfiguredSettings, authenticateTestSession, clearTestCookies, createJsonRequest } from '../helpers/auth';
 import { fakeIntegrations, plexSections, TMDB, type SentRequest } from '../helpers/fake-integrations';
 import { chunkedStorage } from '@/lib/library/chunked-storage';
+import { POST as spin } from '@/app/api/selection/random/route';
 import { GET as getLibraryItems } from '@/app/api/library/[id]/items/route';
 
 interface PlexTitle {
@@ -117,5 +118,42 @@ describe('TMDb enrichment over successive syncs', () => {
     ]);
 
     expect((await sync())[0].tmdbId).toBe('194');
+  });
+
+  it('drops what it found for a title once Plex matches it to something else', async () => {
+    fakePlexAndTmdb([{ ratingKey: '1', title: 'Heat' }], () => [{ id: 949, title: 'Heat' }]);
+    expect((await sync())[0]).toMatchObject({ tmdbId: '949', contentRating: 'PG' });
+
+    // Fix Match in Plex: the same ratingKey, another title, which TMDb does not know.
+    fakePlexAndTmdb([{ ratingKey: '1', title: 'Home video' }]);
+    const [item] = await sync();
+
+    expect([item.tmdbId ?? null, item.contentRating ?? null, item.studio ?? null]).toEqual([null, null, null]);
+  });
+
+  it('does not treat marks that change a word as accents', async () => {
+    fakePlexAndTmdb([{ ratingKey: '1', title: 'がき' }], () => [{ id: 7, title: 'かき' }]);
+
+    expect((await sync())[0].tmdbId ?? null).toBeNull();
+  });
+
+  it('shows the TMDb score of a spun title by its id, whatever Plex calls it', async () => {
+    const heat = { ratingKey: '1', title: 'Heat (Director’s title)', Guid: [{ id: 'tmdb://949' }] };
+    fakeIntegrations(({ url }) => {
+      if (url.pathname === '/library/sections') return plexSections([{ id: '1', title: 'Movies', type: 'movie' }]);
+      if (url.pathname.startsWith('/library/')) return Response.json({ MediaContainer: { Metadata: [heat] } });
+      if (url.pathname === '/3/movie/949') return Response.json({ id: 949, title: 'Heat', vote_average: 8.3 });
+      return Response.json({ results: [] });
+    });
+
+    const res = await spin(
+      createJsonRequest('http://localhost/api/selection/random', 'POST', {
+        libraryIds: ['1'],
+        mediaType: 'movie',
+        filters: {},
+      }) as never
+    );
+
+    expect((await res.json()).selection.tmdb).toMatchObject({ voteAverage: 8.3 });
   });
 });

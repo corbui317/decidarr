@@ -39,10 +39,12 @@ async function getLimit(): Promise<LimitFn> {
 const comparable = (title: string) =>
   title
     .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
+    // Latin, Greek and Cyrillic accents only: other scripts' marks change the word.
+    .replace(/[\u0300-\u036f]/g, '')
+    .normalize('NFC')
     .toLowerCase()
     .replace(/&/g, 'and')
-    .replace(/[^\p{L}\p{N}]/gu, '') || title;
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, '') || title;
 
 export class TMDbService {
   private client: IntegrationClient;
@@ -238,6 +240,15 @@ export class TMDbService {
     }
 
     return result;
+  }
+
+  /** The TMDb record for a known id; null when TMDb has none or cannot be reached. */
+  async lookup(tmdbId: number, type: 'movie' | 'show'): Promise<{ voteAverage?: number; overview?: string } | null> {
+    const data = (await (type === 'movie' ? this.getMovieDetails(tmdbId) : this.getTVDetails(tmdbId))) as {
+      vote_average?: number;
+      overview?: string;
+    } | null;
+    return data && { voteAverage: data.vote_average, overview: data.overview };
   }
 
   async matchPlexItem(

@@ -245,4 +245,25 @@ describe('FilterPanel', () => {
     expect(screen.queryByRole('button', { name: 'Western' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Comedy' })).toBeInTheDocument();
   });
+
+  it('unselects the collections of a library that is deselected, and keeps the rest', async () => {
+    vi.mocked(libraryApi.getCollections).mockResolvedValueOnce({
+      collections: [
+        { ratingKey: '7', title: 'Heists', childCount: 2, libraryId: 'lib-1' },
+        { ratingKey: '8', title: 'Sitcoms', childCount: 2, libraryId: 'lib-2' },
+      ],
+    });
+    const filters = { ...DEFAULT_FILTERS, collections: ['7', '8'] };
+    const panel = (libraryIds: string[]) => (
+      <FilterPanel libraryIds={libraryIds} filters={filters} onFiltersChange={onFiltersChange} />
+    );
+    const { rerender } = render(panel(['lib-1', 'lib-2']));
+    await openFilters();
+    expect(await screen.findByText('Sitcoms')).toBeInTheDocument();
+    expect(onFiltersChange).not.toHaveBeenCalled();
+
+    rerender(panel(['lib-1']));
+
+    expect(onFiltersChange).toHaveBeenCalledWith(expect.objectContaining({ collections: ['7'] }));
+  });
 });

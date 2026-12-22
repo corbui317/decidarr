@@ -65,17 +65,21 @@ export function forgetLibraryAccess(userId?: string): void {
   }
 }
 
-/** The movie and show sections this user's own server token opens, asked of Plex at most once a minute. */
-async function openSections(access: LibraryAccess): Promise<PlexLibrary[]> {
-  const key = `${access.userId}:${access.plexMachineId ?? ''}`;
-  const cached = sectionsCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.sections;
+const accessKey = (access: LibraryAccess) => `${access.userId}:${access.plexMachineId ?? ''}`;
 
+/** Asks Plex which movie and show sections this user's own server token opens, and remembers the answer. */
+async function fetchSections(access: LibraryAccess): Promise<PlexLibrary[]> {
   const sections = (await plexFor(access).getLibrarySections()).filter(
     (section) => section.type === 'movie' || section.type === 'show'
   );
-  sectionsCache.set(key, { sections, expiresAt: Date.now() + SECTIONS_TTL_MS });
+  sectionsCache.set(accessKey(access), { sections, expiresAt: Date.now() + SECTIONS_TTL_MS });
   return sections;
+}
+
+/** The same answer for the access check on each read, asked of Plex at most once a minute. */
+async function openSections(access: LibraryAccess): Promise<PlexLibrary[]> {
+  const cached = sectionsCache.get(accessKey(access));
+  return cached && cached.expiresAt > Date.now() ? cached.sections : fetchSections(access);
 }
 
 /** The requested libraries this user can open, each once, in the order asked. */
@@ -85,9 +89,12 @@ async function openIds(access: LibraryAccess, libraryIds: string[]): Promise<str
   return [...new Set(libraryIds)].filter((id) => open.has(id));
 }
 
-/** The libraries this Session can open. */
+/**
+ * The libraries this Session can open, as Plex lists them now: the library list is where a newly
+ * shared library, or a token Plex has stopped accepting, must show at once.
+ */
 export async function sectionsFor(session: Session): Promise<PlexLibrary[]> {
-  return openSections(await accessFor(session));
+  return fetchSections(await accessFor(session));
 }
 
 /** The collections of the requested libraries this Session can open, by title. */
@@ -389,6 +396,12 @@ function copyField<K extends keyof ILibraryItem>(target: ILibraryItem, source: I
   target[field] = source[field];
 }
 
+/** Whether Plex now calls this item something else, as after a Fix Match. */
+const rematched = (fresh: ILibraryItem, stored: ILibraryItem) =>
+  fresh.title !== stored.title ||
+  fresh.year !== stored.year ||
+  (!!fresh.tmdbId && !!stored.tmdbId && fresh.tmdbId !== stored.tmdbId);
+
 /** Keeps enrichment the shared metadata already has for items Plex returned without it. */
 function mergeExistingEnrichment(items: ILibraryItem[], existingItems?: ILibraryItem[]): void {
   if (!existingItems?.length) return;
@@ -396,7 +409,7 @@ function mergeExistingEnrichment(items: ILibraryItem[], existingItems?: ILibrary
   const byPlexId = new Map(existingItems.map((item) => [item.plexId, item]));
   for (const item of items) {
     const existing = byPlexId.get(item.plexId);
-    if (!existing) continue;
+    if (!existing || rematched(item, existing)) continue;
 
     for (const field of ENRICHMENT_FIELDS) {
       const freshValue = item[field];

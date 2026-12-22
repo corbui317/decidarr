@@ -58,23 +58,31 @@ describe('library access', () => {
   });
 
   it('asks Plex for sections once within the minute, until access is forgotten', async () => {
-    expect((await sectionsFor(session)).map((section) => section.id)).toEqual(['1']);
     await itemsFor(session, { libraryIds: ['1'] });
+    await facets(session, ['1']);
     await collectionsFor(session, ['1']);
     expect(sectionRequests()).toBe(1);
 
     forgetLibraryAccess(session.userId.toString());
+    await itemsFor(session, { libraryIds: ['1'] });
+    expect(sectionRequests()).toBe(2);
+  });
+
+  it('lists the libraries as Plex has them now, and reads go by that answer', async () => {
+    expect((await sectionsFor(session)).map((section) => section.id)).toEqual(['1']);
     await sectionsFor(session);
+    await itemsFor(session, { libraryIds: ['1'] });
+
     expect(sectionRequests()).toBe(2);
   });
 
   it('keeps a separate answer for each Plex server', async () => {
-    await sectionsFor(session);
+    await collectionsFor(session, ['1']);
     const settings = await getOrCreateSettings();
     settings.plexMachineId = 'another-machine';
     await settings.save();
 
-    await sectionsFor(session);
+    await collectionsFor(session, ['1']);
 
     expect(sectionRequests()).toBe(2);
   });

@@ -125,12 +125,17 @@ export default function FilterPanel({
     };
   }, [libraryIds]);
 
-  // With no library selected there are no collections to filter by.
+  // A collection of a deselected library is hidden, so it must not stay selected.
   useEffect(() => {
-    if (libraryIds.length === 0 && filters.collections?.length) {
-      onFiltersChange({ ...filters, collections: [] });
+    const selected = filters.collections ?? [];
+    const hidden = new Set(
+      collections.filter((c) => !libraryIds.includes(c.libraryId)).map((c) => c.ratingKey)
+    );
+    const kept = libraryIds.length === 0 ? [] : selected.filter((key) => !hidden.has(key));
+    if (kept.length < selected.length) {
+      onFiltersChange({ ...filters, collections: kept });
     }
-  }, [libraryIds, filters, onFiltersChange]);
+  }, [libraryIds, collections, filters, onFiltersChange]);
 
   // Shared helper for toggling array filters
   const toggleArrayItem = <K extends 'genres' | 'contentRatings' | 'studios' | 'collections'>(
