@@ -58,6 +58,13 @@ export function parseTmdbIdFromPlexGuid(guid: unknown): string | undefined {
   return undefined;
 }
 
+export interface PlexEpisode {
+  plexId: string;
+  title: string;
+  seasonNumber?: number;
+  episodeNumber?: number;
+}
+
 export interface PlexItem {
   plexId: string;
   title: string;
@@ -233,7 +240,7 @@ export class PlexService {
     return this.mapPlexItem(item, true);
   }
 
-  async getShowEpisodes(showRatingKey: string): Promise<Record<string, unknown>[]> {
+  async getShowEpisodes(showRatingKey: string): Promise<PlexEpisode[]> {
     const server = await this.client();
 
     logger.debug('Fetching show episodes', { showRatingKey });
@@ -250,13 +257,8 @@ export class PlexService {
     return episodes.map((ep: Record<string, unknown>) => ({
       plexId: ep.ratingKey as string,
       title: ep.title as string,
-      seasonNumber: ep.parentIndex as number,
-      episodeNumber: ep.index as number,
-      summary: ep.summary as string,
-      duration: ep.duration as number,
-      rating: ep.rating as number,
-      thumb: ep.thumb ? `${ep.thumb}` : null,
-      thumbPath: ep.thumb ? String(ep.thumb) : null,
+      seasonNumber: ep.parentIndex as number | undefined,
+      episodeNumber: ep.index as number | undefined,
     }));
   }
 

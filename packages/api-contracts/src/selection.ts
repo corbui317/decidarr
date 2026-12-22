@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { mediaTypeSchema, tvSelectionModeSchema } from './shared';
+import { episodeSchema, mediaTypeSchema, tvSelectionModeSchema } from './shared';
 import { filtersSchema, plexCollectionKeySchema, type Filters } from './filters';
 
 export const tmdbMatchSchema = z.object({
@@ -55,6 +55,8 @@ export const selectionResultResponseSchema = z.object({
   tvSelectionMode: tvSelectionModeSchema.optional(),
   /** Titles from the same Pool as the pick, for animations to show. Not kept in spin history. */
   otherTitles: z.array(otherTitleSchema).max(6).optional(),
+  /** Set when `tvSelectionMode` is "episode" and the picked show has episodes; `playLinks` then open it. */
+  episode: episodeSchema.optional(),
 });
 export type SelectionResultResponse = z.infer<typeof selectionResultResponseSchema>;
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View, Text, FlatList, StyleSheet } from 'react-native';
 import { Redirect } from 'expo-router';
+import { episodeCode, type Episode } from '@decidarr/api-contracts';
 import { useAuth } from '@/auth/AuthProvider';
 import { useSync } from '@/sync/SyncProvider';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -48,6 +49,9 @@ export default function HistoryScreen() {
             <View style={styles.row} accessibilityRole="text">
               <Text style={styles.title}>{String(item.title)}</Text>
               <Text style={styles.meta}>
+                {item.episode && episodeCode(item.episode as Episode)
+                  ? `${episodeCode(item.episode as Episode)} · `
+                  : ''}
                 {item.year ? `${item.year} · ` : ''}
                 {item.spunAt ? new Date(String(item.spunAt)).toLocaleString() : ''}
               </Text>

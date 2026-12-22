@@ -167,6 +167,7 @@ export default function Dashboard() {
         posterUrl: entry.posterUrl,
         thumbPath: entry.thumbPath,
       },
+      episode: entry.episode,
       playLinks: null,
       stats: { totalMatches: entry.poolSizeAtSpin ?? 0 },
     };
@@ -253,6 +254,7 @@ export default function Dashboard() {
 
                     <MovieCard
                       item={result.selection}
+                      episode={result.episode}
                       tmdb={result.selection.tmdb ?? undefined}
                       isWatched={resultWatched ?? false}
                       onWatchedChange={setResultWatched}

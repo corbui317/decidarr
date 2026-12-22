@@ -1,5 +1,5 @@
 import mongoose, { Document, Model, Types } from 'mongoose';
-import type { MediaTypeWithEpisode, TvSelectionMode } from '@decidarr/api-contracts';
+import type { Episode, MediaTypeWithEpisode, TvSelectionMode } from '@decidarr/api-contracts';
 
 export interface ISpinHistoryEntry extends Document {
   userId: Types.ObjectId;
@@ -13,6 +13,7 @@ export interface ISpinHistoryEntry extends Document {
   libraryIds: string[];
   filtersSnapshot?: Record<string, unknown>;
   tvSelectionMode?: TvSelectionMode;
+  episode?: Episode;
   poolSizeAtSpin?: number;
   spunAt: Date;
   createdAt: Date;
@@ -31,6 +32,9 @@ const spinHistoryEntrySchema = new mongoose.Schema<ISpinHistoryEntry>(
     libraryIds: { type: [String], default: [] },
     filtersSnapshot: { type: mongoose.Schema.Types.Mixed },
     tvSelectionMode: { type: String, enum: ['show', 'episode'] },
+    episode: {
+      type: new mongoose.Schema({ seasonNumber: Number, episodeNumber: Number, title: String }, { _id: false }),
+    },
     poolSizeAtSpin: { type: Number },
     spunAt: { type: Date, default: Date.now },
   },

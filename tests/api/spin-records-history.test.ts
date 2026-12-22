@@ -140,6 +140,7 @@ describe('Spin records history on the server', () => {
         [`${TEST_PLEX_SERVER}/library/sections/lib-2/all`]: () =>
           plexLibraryItems([{ plexId: '20', title: 'A Show', type: 'show' }]),
         [`${TEST_PLEX_SERVER}/library/metadata/20`]: () => plexMetadata([{ ratingKey: '20', title: 'A Show', type: 'show' }]),
+        [`${TEST_PLEX_SERVER}/library/metadata/20/allLeaves`]: () => plexMetadata([]),
       })
     );
 

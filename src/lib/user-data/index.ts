@@ -29,4 +29,5 @@ export {
   clearSpinHistory,
   normalizeSpinHistoryPreferences,
   toSpinHistoryContract,
+  toEpisode,
 } from './spin-history';

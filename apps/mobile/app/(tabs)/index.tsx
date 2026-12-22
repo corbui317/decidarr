@@ -9,7 +9,7 @@ import {
   Alert,
 } from 'react-native';
 import { Redirect } from 'expo-router';
-import { DEFAULT_FILTERS, type SelectionParameters } from '@decidarr/api-contracts';
+import { DEFAULT_FILTERS, type Episode, type SelectionParameters } from '@decidarr/api-contracts';
 import { useAuth } from '@/auth/AuthProvider';
 import { useSync } from '@/sync/SyncProvider';
 import { OfflineBanner } from '@/components/OfflineBanner';
@@ -21,6 +21,7 @@ import { getCachedPreferences } from '@/db/database';
 interface SpinResultData {
   title: string;
   year?: number;
+  episode?: Episode;
   plexId: string;
   mediaType: string;
   playLinks?: { ios?: string; android?: string; web?: string };
@@ -82,6 +83,7 @@ export default function SpinScreen() {
       setResult({
         title: response.selection.title,
         year: response.selection.year,
+        episode: response.episode,
         plexId: response.selection.plexId,
         mediaType: response.selection.type,
         playLinks: response.playLinks ?? undefined,
@@ -155,6 +157,7 @@ export default function SpinScreen() {
           <SpinResult
             title={result.title}
             year={result.year}
+            episode={result.episode}
             playLinks={result.playLinks}
             disabled={!auth.isOnline}
           />

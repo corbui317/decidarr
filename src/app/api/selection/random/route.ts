@@ -1,7 +1,7 @@
 import { route } from '@/lib/request/route';
 import { errorReply } from '@/lib/request/reply';
 import { getOrCreateSettings } from '@/lib/models/Settings';
-import { PlexService } from '@/lib/services/plex';
+import { PlexService, type PlexEpisode } from '@/lib/services/plex';
 import { TMDbService } from '@/lib/services/tmdb';
 import { loadPool, POOL_PROBLEMS } from '@/lib/selection/pool';
 import { recordSpin } from '@/lib/user-data';
@@ -33,7 +33,19 @@ export const POST = route(
     const settings = await getOrCreateSettings();
     const plexService = new PlexService(session.plex.token, session.plex.serverUrl, settings.plexMachineId);
     const fullDetails = await plexService.getItemMetadata(picked.plexId);
-    const playLinks = plexService.buildPlayLinks(picked.plexId);
+
+    // The pool stays a pool of shows: the episode is drawn evenly from the picked one, if it has any.
+    let drawn: PlexEpisode | undefined;
+    if (tvSelectionMode === 'episode') {
+      const episodes = await plexService.getShowEpisodes(picked.plexId);
+      drawn = episodes[Math.floor(Math.random() * episodes.length)];
+    }
+    const episode = drawn && {
+      seasonNumber: drawn.seasonNumber,
+      episodeNumber: drawn.episodeNumber,
+      title: drawn.title,
+    };
+    const playLinks = plexService.buildPlayLinks(drawn?.plexId ?? picked.plexId);
 
     let tmdb: TmdbMatch | null = null;
     const tmdbApiKey = settings.getDecryptedTmdbKey();
@@ -61,6 +73,7 @@ export const POST = route(
       libraryIds: pool.libraryIds,
       filtersSnapshot: filters,
       tvSelectionMode,
+      episode,
       poolSizeAtSpin: pool.count,
     });
 
@@ -73,6 +86,7 @@ export const POST = route(
     return reply({
       selection,
       otherTitles,
+      episode,
       playLinks,
       stats: { totalMatches: pool.count },
       tvSelectionMode: body.tvSelectionMode,

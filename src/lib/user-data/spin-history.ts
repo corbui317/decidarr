@@ -1,4 +1,5 @@
 import type { Types } from 'mongoose';
+import type { Episode } from '@decidarr/api-contracts';
 import {
   mongoIdSchema,
   spinHistoryCreateBodySchema,
@@ -62,6 +63,17 @@ export function sanitizeFilterSnapshot(filters: unknown): Record<string, unknown
   return sanitized;
 }
 
+/** A stored episode as a plain object: a document hands back a subdocument. */
+export function toEpisode(episode?: Episode): Episode | undefined {
+  return (
+    episode && {
+      seasonNumber: episode.seasonNumber ?? undefined,
+      episodeNumber: episode.episodeNumber ?? undefined,
+      title: episode.title,
+    }
+  );
+}
+
 export function toSpinHistoryContract(item: {
   _id: Types.ObjectId | string;
   plexId: string;
@@ -72,6 +84,7 @@ export function toSpinHistoryContract(item: {
   libraryIds?: string[];
   filtersSnapshot?: Record<string, unknown>;
   tvSelectionMode?: 'show' | 'episode';
+  episode?: Episode;
   poolSizeAtSpin?: number;
   spunAt: Date;
 }): SpinHistoryContract {
@@ -85,6 +98,7 @@ export function toSpinHistoryContract(item: {
     libraryIds: item.libraryIds ?? [],
     filtersSnapshot: item.filtersSnapshot,
     tvSelectionMode: item.tvSelectionMode,
+    episode: toEpisode(item.episode),
     poolSizeAtSpin: item.poolSizeAtSpin,
     spunAt: item.spunAt.toISOString(),
   };
@@ -133,6 +147,7 @@ export async function recordSpin(
     libraryIds: spin.libraryIds,
     filtersSnapshot: prefs.storeFilterSnapshot ? sanitizeFilterSnapshot(spin.filtersSnapshot) : undefined,
     tvSelectionMode: spin.tvSelectionMode ?? undefined,
+    episode: spin.episode,
     poolSizeAtSpin: spin.poolSizeAtSpin ?? undefined,
     spunAt,
   });

@@ -1,8 +1,10 @@
 import { View, Text, Pressable, StyleSheet, Linking, Platform } from 'react-native';
+import { episodeName, type Episode } from '@decidarr/api-contracts';
 
 interface SpinResultProps {
   title: string;
   year?: number;
+  episode?: Episode;
   playLinks?: { ios?: string; android?: string; web?: string };
   watched?: boolean;
   onToggleWatched?: () => void;
@@ -12,6 +14,7 @@ interface SpinResultProps {
 export function SpinResult({
   title,
   year,
+  episode,
   playLinks,
   watched,
   onToggleWatched,
@@ -27,6 +30,7 @@ export function SpinResult({
       <Text style={styles.title} accessibilityRole="header">
         {title}
       </Text>
+      {episode ? <Text style={styles.episode}>{episodeName(episode)}</Text> : null}
       {year ? <Text style={styles.year}>{year}</Text> : null}
 
       <View style={styles.actions}>
@@ -73,6 +77,11 @@ const styles = StyleSheet.create({
     color: '#f8fafc',
     fontSize: 24,
     fontWeight: '700',
+  },
+  episode: {
+    color: '#e5a00d',
+    fontSize: 17,
+    fontWeight: '600',
   },
   year: {
     color: '#94a3b8',
