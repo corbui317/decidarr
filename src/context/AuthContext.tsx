@@ -1,18 +1,23 @@
 'use client';
 
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
-import { settingsApi, authApi, onAuthError, AuthUser } from '@/lib/api';
+import { settingsApi, authApi, onAuthError, isAuthError, AuthUser } from '@/lib/api';
 
 interface AuthContextType {
   user: AuthUser | null;
   loading: boolean;
+  /** The first check keeps failing for a reason other than a refused Session; `loading` stays true. */
+  unreachable: boolean;
   error: string | null;
   login: () => Promise<void>;
   logout: () => Promise<void>;
-  setAuthenticatedUser: (user: AuthUser) => void;
+  setAuthenticatedUser: (user: AuthUser, expiresAt: number) => void;
   isAuthenticated: boolean;
   isAdmin: boolean;
 }
+
+const LOAD_RETRY_MS = 5_000;
+const REFRESH_RETRY_MS = 60_000;
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
@@ -25,38 +30,46 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [failures, setFailures] = useState(0);
 
   const checkAuth = useCallback(async () => {
+    const signedOut = () => {
+      setUser(null);
+      setExpiresAt(null);
+    };
     try {
       const status = await settingsApi.getStatus();
 
       if (!status.setupComplete) {
-        setUser(null);
-        setExpiresAt(null);
-        setLoading(false);
-        return;
-      }
-
-      try {
+        signedOut();
+      } else {
         const me = await authApi.getCurrentUser();
         setUser(me.user);
         setExpiresAt(me.expiresAt);
-      } catch {
-        setUser(null);
-        setExpiresAt(null);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Connection failed');
-      setUser(null);
-      setExpiresAt(null);
-    } finally {
-      setLoading(false);
+      // Only a refused Session signs anyone out. An outage keeps `loading` up and asks again.
+      if (!isAuthError(err)) {
+        setError(err instanceof Error ? err.message : 'Connection failed');
+        setFailures((n) => n + 1);
+        return;
+      }
+      signedOut();
     }
+    setError(null);
+    setFailures(0);
+    setLoading(false);
   }, []);
 
   useEffect(() => {
     checkAuth();
   }, [checkAuth]);
+
+  useEffect(() => {
+    if (!failures) return;
+    const retryTimer = setTimeout(checkAuth, LOAD_RETRY_MS);
+    return () => clearTimeout(retryTimer);
+  }, [failures, checkAuth]);
 
   // A revoked session surfaces as a 401 on whichever call happens to run next, not
   // only /auth/me or the scheduled refresh; this clears the signed-in state from
@@ -73,27 +86,35 @@ export function AuthProvider({ children }: AuthProviderProps) {
     if (!user || !expiresAt) return;
 
     const REFRESH_THRESHOLD_MS = 24 * 60 * 60 * 1000; // 24 hours
-    const timeUntilExpiry = expiresAt - Date.now();
-    const timeUntilRefresh = timeUntilExpiry - REFRESH_THRESHOLD_MS;
+    let refreshTimer: ReturnType<typeof setTimeout>;
+    let pending = false;
+    let pausedUntil = 0;
+    let cancelled = false;
 
     const doRefresh = async () => {
+      // Returning to the tab must not cut short the pause after a failure.
+      if (pending || Date.now() < pausedUntil) return;
+      pending = true;
+      clearTimeout(refreshTimer);
       try {
         const response = await authApi.refreshSession();
-        setExpiresAt(response.expiresAt);
-      } catch {
-        setUser(null);
-        setExpiresAt(null);
+        if (!cancelled) setExpiresAt(response.expiresAt);
+      } catch (err) {
+        if (cancelled) return;
+        if (isAuthError(err)) {
+          setUser(null);
+          setExpiresAt(null);
+        } else {
+          pausedUntil = Date.now() + REFRESH_RETRY_MS;
+          refreshTimer = setTimeout(doRefresh, REFRESH_RETRY_MS);
+        }
+      } finally {
+        pending = false;
       }
     };
 
-    // If less than 24h left, refresh immediately
-    if (timeUntilRefresh <= 0) {
-      doRefresh();
-      return;
-    }
-
-    // Otherwise schedule refresh for expiresAt - 24h
-    const refreshTimer = setTimeout(doRefresh, timeUntilRefresh);
+    // Refresh at expiresAt - 24h, or at once when less than that is left
+    refreshTimer = setTimeout(doRefresh, Math.max(0, expiresAt - REFRESH_THRESHOLD_MS - Date.now()));
 
     // Re-check on visibility change (when user returns to tab)
     const handleVisibilityChange = () => {
@@ -117,6 +138,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     window.addEventListener('focus', handleFocus);
 
     return () => {
+      cancelled = true;
       clearTimeout(refreshTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleFocus);
@@ -126,18 +148,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const login = useCallback(async () => {
     setLoading(true);
     setError(null);
-    try {
-      await checkAuth();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
-      throw err;
-    } finally {
-      setLoading(false);
-    }
+    await checkAuth();
   }, [checkAuth]);
 
-  const setAuthenticatedUser = useCallback((authUser: AuthUser) => {
+  const setAuthenticatedUser = useCallback((authUser: AuthUser, sessionExpiresAt: number) => {
     setUser(authUser);
+    setExpiresAt(sessionExpiresAt);
     setError(null);
   }, []);
 
@@ -157,6 +173,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     () => ({
       user,
       loading,
+      unreachable: failures > 0,
       error,
       login,
       logout,
@@ -164,7 +181,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       isAuthenticated: !!user,
       isAdmin: !!user?.isAdmin,
     }),
-    [user, loading, error, login, logout, setAuthenticatedUser]
+    [user, loading, failures, error, login, logout, setAuthenticatedUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

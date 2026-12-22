@@ -207,7 +207,7 @@ describe('Auth hardening', () => {
   });
 
   describe('Redirect validation', () => {
-    it('omits forwardUrl when the Host header does not match APP_URL', async () => {
+    it('sends Plex back to APP_URL, whatever the Host header says', async () => {
       vi.stubEnv('APP_URL', 'https://decidarr.example.com');
 
       // Next builds request.url from the Host header, so a spoofed Host changes its origin.
@@ -220,7 +220,7 @@ describe('Auth hardening', () => {
       const body = await res.json();
 
       expect(res.status).toBe(200);
-      expect(body.authUrl).not.toContain('forwardUrl');
+      expect(body.authUrl).toContain('forwardUrl=https%3A%2F%2Fdecidarr.example.com%2F');
       expect(body.authUrl).not.toContain('evil.example');
     });
 
@@ -235,7 +235,7 @@ describe('Auth hardening', () => {
       expect(body.authUrl).not.toContain('forwardUrl');
     });
 
-    it('builds redirect URL from request origin', async () => {
+    it('accepts a local APP_URL', async () => {
       const originalAppUrl = process.env.APP_URL;
       process.env.APP_URL = 'http://localhost:3000';
 

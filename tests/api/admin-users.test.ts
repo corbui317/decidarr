@@ -105,7 +105,32 @@ describe('Admin users API routes', () => {
 
     expect(res.status).toBe(200);
     expect(body.users.map((u: { id: string }) => u.id)).toEqual(['local-friend']);
+    expect(body.friendsProblem).toBe('sign_in');
     expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ['plex.tv is down', 503, 'unreachable'],
+    ['plex.tv refuses the Admin token', 401, 'sign_in'],
+    ['plex.tv is rate limiting', 429, 'unreachable'],
+  ])('says the list is incomplete and keeps the known people when %s', async (_name, status, problem) => {
+    const admin = await seedTestUser({ plexUserId: 'admin-user', plexUsername: 'admin', isAdmin: true });
+    await seedTestUser({ plexUserId: 'local-friend', plexUsername: 'dave', isAdmin: false, isApproved: true });
+    const settings = await getOrCreateSettings();
+    settings.approvedPlexUserIds = ['local-friend', 'never-signed-in'];
+    await settings.save();
+    await authenticateTestSession({ user: admin });
+    fakeIntegrations(() => new Response('no', { status }));
+
+    const res = await adminUsersGet(createJsonRequest('http://localhost/api/admin/users', 'GET'));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.friendsProblem).toBe(problem);
+    expect(body.users).toEqual([
+      { id: 'local-friend', username: 'dave', isApproved: true },
+      { id: 'never-signed-in', username: 'Plex user never-signed-in', isApproved: true },
+    ]);
   });
 
   it('approves users by adding them to configured visibility and user state', async () => {

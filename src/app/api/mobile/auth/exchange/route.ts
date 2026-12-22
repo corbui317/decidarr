@@ -8,8 +8,9 @@ import { errorReply } from '@/lib/request/reply';
 import { MobileAuthCode } from '@/lib/models/MobileAuthCode';
 import { signIn, toAuthUser } from '@/lib/sign-in';
 import { SIGN_IN_ERRORS } from '@/lib/auth-errors';
+import { plexFailureReply } from '@/lib/routes/plex-failure-reply';
 import { issueTokenPair, redactToken } from '@/lib/mobile-auth/tokens';
-import { isPlexUnavailable, pollAuthPin } from '@/lib/services/plex-oauth';
+import { pollAuthPin } from '@/lib/services/plex-oauth';
 import { isRateLimited } from '@/lib/security/rate-limit';
 import { backfillSyncRevisions } from '@/lib/sync/service';
 import { createLogger } from '@/lib/logger';
@@ -118,17 +119,9 @@ export const POST = route(
         throw err;
       }
     } catch (err) {
-      const msg = (err as Error).message;
-      if (isPlexUnavailable(err)) {
-        return errorReply(503, { error: 'Plex.tv is unavailable. Please try again later.', code: 'PLEX_UNAVAILABLE' });
-      }
-      if (msg === 'PLEX_PIN_EXPIRED' || msg === 'PLEX_PIN_INVALID') {
-        return errorReply(401, {
-          error: 'Plex authorization expired or was invalid. Please try again.',
-          code: 'PLEX_PIN_EXPIRED',
-        });
-      }
-      logger.error('Mobile auth exchange failed', { error: msg });
+      const failure = plexFailureReply(err, 'mobile');
+      if (failure) return failure;
+      logger.error('Mobile auth exchange failed', { error: (err as Error).message });
       return errorReply(500, { error: 'Failed to exchange authorization' });
     }
 });

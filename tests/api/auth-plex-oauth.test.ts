@@ -80,6 +80,16 @@ describe('Plex OAuth API routes', () => {
     expect(getTestCookie(OAUTH_STATE_COOKIE)).toBeUndefined();
   });
 
+  it('POST /api/auth/plex/start answers 503 PLEX_UNAVAILABLE when plex.tv is down', async () => {
+    await seedConfiguredSettings();
+    fakeIntegrations(() => new Response('down', { status: 502 }));
+
+    const res = await oauthStartPost(new NextRequest('http://localhost/api/auth/plex/start', { method: 'POST' }));
+
+    expect(res.status).toBe(503);
+    expect((await res.json()).code).toBe('PLEX_UNAVAILABLE');
+  });
+
   it('POST /api/auth/plex/start requires setup secret when configured before setup', async () => {
     vi.stubEnv('DECIDARR_SETUP_SECRET', 'expected-setup-secret');
 
@@ -191,6 +201,7 @@ describe('Plex OAuth API routes', () => {
 
       expect(res.status).toBe(200);
       expect(body).toMatchObject({ authorized: true, success: true, user: { id: String(admin._id), isAdmin: true } });
+      expect(body.expiresAt).toBeGreaterThan(Date.now() + 6 * 24 * 60 * 60 * 1000);
       expect(getTestCookie('decidarr_session')).toBeTruthy();
       expect(getTestCookie(OAUTH_PIN_COOKIE)).toBeUndefined();
     });
