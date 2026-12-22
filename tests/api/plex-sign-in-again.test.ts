@@ -20,7 +20,7 @@ function fakeServerAnswering(status: number) {
     if (request.url.href === `${TEST_PLEX_SERVER}/library/sections`) {
       return plexSections([{ id: 'lib-1', title: 'Movies', type: 'movie' }]);
     }
-    if (request.url.href === `${TEST_PLEX_SERVER}/library/sections/lib-1/all`) {
+    if (request.url.pathname === '/library/sections/lib-1/all') {
       return plexLibraryItems(SAMPLE_LIBRARY_ITEMS);
     }
     return new Response('refused', { status });

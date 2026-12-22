@@ -33,4 +33,19 @@ describe('library item store boundary', () => {
 
     expect(offenders).toEqual([]);
   });
+
+  it('gives routes and the Pool no way around the library access check', () => {
+    const callers = [
+      ...listFiles(join(SRC, 'app/api/library')),
+      join(SRC, 'app/api/test/dataset/route.ts'),
+      join(SRC, 'lib/selection/pool.ts'),
+    ];
+    const reading = /\b(getLibrarySections|getLibraryItems|getCollections|LibraryAccess)\b/;
+
+    expect(callers.filter((file) => reading.test(readFileSync(file, 'utf8')))).toEqual([]);
+  });
+
+  it('keeps the auth module free of libraries', () => {
+    expect(readFileSync(join(SRC, 'lib/auth.ts'), 'utf8')).not.toMatch(/librar|section/i);
+  });
 });

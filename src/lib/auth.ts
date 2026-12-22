@@ -2,7 +2,6 @@ import { cookies } from 'next/headers';
 import { getOrCreateSettings, ISettings } from './models/Settings';
 import { IUser, User } from './models/User';
 import { deriveKey } from './secrets';
-import { PlexService } from './services/plex';
 import { createLogger } from './logger';
 import { SessionError } from './auth-errors';
 import { verifySessionJwt } from './security/session-jwt';
@@ -125,66 +124,4 @@ export async function authContextForSession(payload: SessionPayload): Promise<Au
     isAdmin: user.isAdmin,
     expiresAt: payload.exp * 1000, // Convert to milliseconds
   };
-}
-
-const sectionsCache = new Map<string, { ids: string[]; expiresAt: number }>();
-const SECTIONS_TTL_MS = 60_000;
-
-function filterRequestedLibraryIds(allowedIds: string[], requestedIds?: string[]): string[] {
-  if (!requestedIds || requestedIds.length === 0) {
-    return allowedIds;
-  }
-
-  const allowed = new Set(allowedIds);
-  return requestedIds.filter((id) => allowed.has(id));
-}
-
-/** Clears cached Plex library sections. Omit userId to clear all entries (e.g. Plex URL change). */
-export function invalidateAccessibleLibraryCache(userId?: string): void {
-  if (!userId) {
-    sectionsCache.clear();
-    return;
-  }
-
-  const prefix = `${userId}:`;
-  for (const key of Array.from(sectionsCache.keys())) {
-    if (key.startsWith(prefix)) {
-      sectionsCache.delete(key);
-    }
-  }
-}
-
-export interface LibraryAccess {
-  userId: string;
-  plexToken: string;
-  plexServerUrl: string;
-  plexMachineId: string | null;
-}
-
-export async function getAccessibleLibraryIds(
-  access: LibraryAccess,
-  requestedIds?: string[]
-): Promise<string[]> {
-  const cacheKey = `${access.userId}:${access.plexMachineId ?? ''}`;
-  const cached = sectionsCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return filterRequestedLibraryIds(cached.ids, requestedIds);
-  }
-
-  const plexService = new PlexService(
-    access.plexToken,
-    access.plexServerUrl,
-    access.plexMachineId
-  );
-  const sections = await plexService.getLibrarySections();
-  const allowedIds = sections
-    .filter((s) => s.type === 'movie' || s.type === 'show')
-    .map((s) => s.id);
-
-  sectionsCache.set(cacheKey, {
-    ids: allowedIds,
-    expiresAt: Date.now() + SECTIONS_TTL_MS,
-  });
-
-  return filterRequestedLibraryIds(allowedIds, requestedIds);
 }

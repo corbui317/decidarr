@@ -13,7 +13,6 @@ import { fakeIntegrations, plexSections, TEST_PLEX_SERVER } from '../helpers/fak
 import type { IUser } from '@/lib/models/User';
 
 import { GET as itemsGet } from '@/app/api/library/[id]/items/route';
-import { GET as genresGet } from '@/app/api/library/genres/route';
 import { GET as filterOptionsGet } from '@/app/api/library/filter-options/route';
 import { POST as poolCountPost } from '@/app/api/selection/pool-count/route';
 import { POST as randomPost } from '@/app/api/selection/random/route';
@@ -119,7 +118,7 @@ describe(`A library of ${TITLES.toLocaleString('en')} titles`, { timeout: 180_00
 
   it('is served by items, facets, filter options, pool count and spin from the cache', async () => {
     expect((await loadItems()).items).toHaveLength(TITLES);
-    expect((await getJson(genresGet, '/api/library/genres')).genres).toEqual(GENRES);
+    expect((await getJson(filterOptionsGet, '/api/library/filter-options')).genres).toEqual(GENRES);
     expect((await getJson(filterOptionsGet, '/api/library/filter-options')).contentRatings).toEqual(RATINGS);
     expect(await poolCount()).toMatchObject({ totalItems: TITLES, matchingItems: TITLES });
     expect((await spin()).stats.totalMatches).toBe(TITLES);

@@ -1,6 +1,9 @@
 /**
  * The library item store: the one place that reads and writes cached library items.
  *
+ * Every read takes a Session and the requested library ids, and works out here which of those
+ * libraries the person can open, so no caller can skip that check. No ids means no libraries.
+ *
  * Item metadata and enrichment are shared per server and library, so enrichment work is not
  * repeated. Visibility is per user: each user's visible item keys are fetched with that user's
  * own Plex server token and stored separately, and every read intersects the two, so a Friend
@@ -10,12 +13,12 @@
  * applies within that bound rather than at the next library sync.
  */
 import { tmdbApiKey } from '@/lib/integration-settings';
-import type { LibraryFilterOptionsResponse, LibraryYearsResponse, MediaType } from '@decidarr/api-contracts';
-import type { LibraryAccess } from '@/lib/auth';
+import type { LibraryFilterOptionsResponse, MediaType, PlexCollection } from '@decidarr/api-contracts';
 import type { ILibraryItem } from '@/lib/models/LibraryCache';
 import { getOrCreateSettings, type ISettings } from '@/lib/models/Settings';
 import { DomainError } from '@/lib/request/errors';
-import { PlexService } from '@/lib/services/plex';
+import type { Session } from '@/lib/request/session';
+import { isPlexSignInRequired, PlexService, type PlexLibrary } from '@/lib/services/plex';
 import { TMDbService } from '@/lib/services/tmdb';
 import { enrichWithOverseerr } from '@/lib/services/overseerr-sync';
 import { createLogger } from '@/lib/logger';
@@ -26,12 +29,101 @@ const logger = createLogger('LibraryStore');
 
 const storage: LibraryStorage = chunkedStorage;
 
+/** How one Session reaches the configured Plex server. */
+interface LibraryAccess {
+  userId: string;
+  plexToken: string;
+  plexServerUrl: string;
+  plexMachineId: string | null;
+}
+
+async function accessFor(session: Session): Promise<LibraryAccess> {
+  const settings = await getOrCreateSettings();
+  return {
+    userId: session.userId.toString(),
+    plexToken: session.plex.token,
+    plexServerUrl: session.plex.serverUrl,
+    plexMachineId: settings.plexMachineId || null,
+  };
+}
+
+const plexFor = (access: LibraryAccess) =>
+  new PlexService(access.plexToken, access.plexServerUrl, access.plexMachineId);
+
 /** The storage key for the configured Plex server. */
 function serverOf(access: LibraryAccess): string {
   return access.plexMachineId || 'unknown';
 }
 
+const SECTIONS_TTL_MS = 60_000;
+const sectionsCache = new Map<string, { sections: PlexLibrary[]; expiresAt: number }>();
+
+/** Drops cached library access, of one user or (after a Plex server change) of everyone. */
+export function forgetLibraryAccess(userId?: string): void {
+  if (!userId) return sectionsCache.clear();
+  for (const key of Array.from(sectionsCache.keys())) {
+    if (key.startsWith(`${userId}:`)) sectionsCache.delete(key);
+  }
+}
+
+const accessKey = (access: LibraryAccess) => `${access.userId}:${access.plexMachineId ?? ''}`;
+
+/** Asks Plex which movie and show sections this user's own server token opens, and remembers the answer. */
+async function fetchSections(access: LibraryAccess): Promise<PlexLibrary[]> {
+  const sections = (await plexFor(access).getLibrarySections()).filter(
+    (section) => section.type === 'movie' || section.type === 'show'
+  );
+  sectionsCache.set(accessKey(access), { sections, expiresAt: Date.now() + SECTIONS_TTL_MS });
+  return sections;
+}
+
+/** The same answer for the access check on each read, asked of Plex at most once a minute. */
+async function openSections(access: LibraryAccess): Promise<PlexLibrary[]> {
+  const cached = sectionsCache.get(accessKey(access));
+  return cached && cached.expiresAt > Date.now() ? cached.sections : fetchSections(access);
+}
+
+/** The requested libraries this user can open, each once, in the order asked. */
+async function openIds(access: LibraryAccess, libraryIds: string[]): Promise<string[]> {
+  if (libraryIds.length === 0) return [];
+  const open = new Set((await openSections(access)).map((section) => section.id));
+  return [...new Set(libraryIds)].filter((id) => open.has(id));
+}
+
+/**
+ * The libraries this Session can open, as Plex lists them now: the library list is where a newly
+ * shared library, or a token Plex has stopped accepting, must show at once.
+ */
+export async function sectionsFor(session: Session): Promise<PlexLibrary[]> {
+  return fetchSections(await accessFor(session));
+}
+
+/** The collections of the requested libraries this Session can open, by title. */
+export async function collectionsFor(session: Session, libraryIds: string[]): Promise<PlexCollection[]> {
+  const access = await accessFor(session);
+  const plex = plexFor(access);
+  const perLibrary = await Promise.all(
+    (await openIds(access, libraryIds)).map(async (libraryId) => {
+      try {
+        return (await plex.getCollections(libraryId)).map(({ ratingKey, title, childCount }) => ({
+          ratingKey,
+          title,
+          childCount,
+          libraryId,
+        }));
+      } catch (err) {
+        if (isPlexSignInRequired(err)) throw err;
+        logger.warn('Failed to get collections for library', { libraryId, error: (err as Error).message });
+        return [];
+      }
+    })
+  );
+  return perLibrary.flat().sort((a, b) => a.title.localeCompare(b.title));
+}
+
 export interface LibraryView {
+  /** The requested libraries this user can open; empty when none of them is shared with them. */
+  libraryIds: string[];
   /** The requested libraries' items this user may see. */
   items: ILibraryItem[];
   /** When this user's view of the requested libraries was last synced from Plex; null when none was. */
@@ -85,18 +177,21 @@ const MAX_REFRESH_ROUNDS = 3;
  * A view is served only while its listing is within VISIBILITY_BOUND_MS or was requested after
  * this read began (Plex or enrichment may take longer than the bound); a view joined from an
  * older refresh is confirmed again, and a read that cannot get one fails as unconfirmed.
- * Callers pass only library ids the user can access (see getAccessibleLibraryIds).
+ * `refresh` syncs the libraries from Plex first, whatever is cached.
  */
 export async function itemsFor(
-  access: LibraryAccess,
-  { libraryIds, mediaType }: { libraryIds: string[]; mediaType?: MediaType }
+  session: Session,
+  { libraryIds: requested, mediaType, refresh }: { libraryIds: string[]; mediaType?: MediaType; refresh?: boolean }
 ): Promise<LibraryView> {
+  const access = await accessFor(session);
+  const libraryIds = await openIds(access, requested);
+  if (refresh) await Promise.all(libraryIds.map((id) => syncLibrary(access, id)));
   const startedAt = Date.now();
   let { libraries, visible } = await read(access, libraryIds);
   const wanted = libraryIds.filter((id) => !mediaType || (libraries.get(id)?.mediaType ?? mediaType) === mediaType);
   const servable = (set: VisibleSet) => !isUnconfirmed(set) || set.lastSyncedAt.getTime() >= startedAt;
 
-  let fromCache = true;
+  let fromCache = !refresh;
   for (let round = 0; ; round++) {
     const stale = wanted.filter((id) => needsSync(libraries.get(id), visible.get(id)));
     const unconfirmed = wanted.filter((id) => !stale.includes(id) && !servable(visible.get(id)!));
@@ -121,13 +216,13 @@ export async function itemsFor(
     if (!lastSyncedAt || set.lastSyncedAt < lastSyncedAt) lastSyncedAt = set.lastSyncedAt;
   }
 
-  return { items, lastSyncedAt, fromCache };
+  return { libraryIds, items, lastSyncedAt, fromCache };
 }
 
 export interface LibraryFacets {
   genres: string[];
   /** Null when no visible item has a year. */
-  years: LibraryYearsResponse | null;
+  years: LibraryFilterOptionsResponse['yearRange'] | null;
   contentRatings: string[];
   studios: string[];
   /** Null when no visible item has a rating. */
@@ -159,8 +254,8 @@ function compareContentRatings(a: string, b: string): number {
 }
 
 /** The filter values present among the items of `libraryIds` this user may see. */
-export async function facets(access: LibraryAccess, libraryIds: string[]): Promise<LibraryFacets> {
-  const { items } = await itemsFor(access, { libraryIds });
+export async function facets(session: Session, libraryIds: string[]): Promise<LibraryFacets> {
+  const { items } = await itemsFor(session, { libraryIds });
 
   const genres = new Set<string>();
   const contentRatings = new Set<string>();
@@ -205,7 +300,7 @@ function once(kind: string, access: LibraryAccess, libraryId: string, work: () =
  * user's visible set, and keeps every shared item another user can still see. Concurrent
  * syncs of the same user's library share one fetch.
  */
-export function syncLibrary(access: LibraryAccess, libraryId: string): Promise<void> {
+function syncLibrary(access: LibraryAccess, libraryId: string): Promise<void> {
   return once('sync', access, libraryId, () => fetchAndStore(access, libraryId));
 }
 
@@ -220,7 +315,7 @@ function confirmVisibility(access: LibraryAccess, library: StoredLibrary, visibl
     // A caller that read the set just before another confirmation finished finds it fresh here.
     const [current] = await storage.readVisibility(serverOf(access), access.userId, [library.libraryId]);
     if (current && !isUnconfirmed(current)) return;
-    const plex = new PlexService(access.plexToken, access.plexServerUrl, access.plexMachineId);
+    const plex = plexFor(access);
     const lastSyncedAt = new Date();
     const plexIds = (await plex.getLibraryItems(library.libraryId)).map((item) => item.plexId);
     const shared = new Set(library.items.map((item) => item.plexId));
@@ -239,9 +334,9 @@ function confirmVisibility(access: LibraryAccess, library: StoredLibrary, visibl
 async function fetchAndStore(access: LibraryAccess, libraryId: string): Promise<void> {
   const settings = await getOrCreateSettings();
   const server = serverOf(access);
-  const plex = new PlexService(access.plexToken, access.plexServerUrl, access.plexMachineId);
+  const plex = plexFor(access);
 
-  const section = (await plex.getLibrarySections()).find((s) => s.id === libraryId);
+  const section = (await openSections(access)).find((s) => s.id === libraryId);
   if (!section) {
     throw new DomainError('NOT_FOUND', 'Library not found');
   }
@@ -263,6 +358,10 @@ async function fetchAndStore(access: LibraryAccess, libraryId: string): Promise<
 
   const expiresAt = new Date(lastSyncedAt.getTime() + settings.syncFrequencyHours * 60 * 60 * 1000);
 
+  // The shared metadata outlives the sync interval, which the visible set's expiry drives:
+  // the next sync needs what enrichment already found, and which items it has already tried.
+  const keptUntil = new Date(lastSyncedAt.getTime() + METADATA_RETENTION_MS);
+
   // Shared metadata first: until the visible set is written, reads intersect the old set with a superset.
   await storage.writeLibrary(server, {
     libraryId,
@@ -270,7 +369,7 @@ async function fetchAndStore(access: LibraryAccess, libraryId: string): Promise<
     mediaType: section.type,
     items: [...fresh, ...keptForOthers],
     lastSyncedAt,
-    expiresAt,
+    expiresAt: keptUntil,
   });
   await storage.writeVisibility(server, access.userId, {
     libraryId,
@@ -298,6 +397,12 @@ function copyField<K extends keyof ILibraryItem>(target: ILibraryItem, source: I
   target[field] = source[field];
 }
 
+/** Whether Plex now calls this item something else, as after a Fix Match. */
+const rematched = (fresh: ILibraryItem, stored: ILibraryItem) =>
+  fresh.title !== stored.title ||
+  fresh.year !== stored.year ||
+  (!!fresh.tmdbId && !!stored.tmdbId && fresh.tmdbId !== stored.tmdbId);
+
 /** Keeps enrichment the shared metadata already has for items Plex returned without it. */
 function mergeExistingEnrichment(items: ILibraryItem[], existingItems?: ILibraryItem[]): void {
   if (!existingItems?.length) return;
@@ -305,7 +410,7 @@ function mergeExistingEnrichment(items: ILibraryItem[], existingItems?: ILibrary
   const byPlexId = new Map(existingItems.map((item) => [item.plexId, item]));
   for (const item of items) {
     const existing = byPlexId.get(item.plexId);
-    if (!existing) continue;
+    if (!existing || rematched(item, existing)) continue;
 
     for (const field of ENRICHMENT_FIELDS) {
       const freshValue = item[field];
@@ -318,29 +423,39 @@ function mergeExistingEnrichment(items: ILibraryItem[], existingItems?: ILibrary
   }
 }
 
+/** How long shared metadata is kept after its last sync; longer than the longest sync interval. */
+const METADATA_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
 const ENRICHMENT_RETRY_HOURS = 24;
 const ENRICHMENT_BATCH_SIZE = 50;
 
-function isItemUnenriched(item: ILibraryItem): boolean {
-  if (item.enrichedAt && item.tmdbId) return false;
-  if (item.attemptedEnrichmentAt) {
-    const hoursSinceAttempt = (Date.now() - item.attemptedEnrichmentAt.getTime()) / (1000 * 60 * 60);
-    if (hoursSinceAttempt < ENRICHMENT_RETRY_HOURS) return false;
-  }
-  return true;
+/** When TMDb was last asked about this item; 0 when it never was. */
+const lastTried = (item: ILibraryItem) => (item.attemptedEnrichmentAt ?? item.enrichedAt)?.getTime() ?? 0;
+
+/** Whether TMDb could still add something, and has not been asked in the last day. */
+function isDueForEnrichment(item: ILibraryItem): boolean {
+  const complete = item.tmdbId && item.contentRating && item.rating && item.studio;
+  return !complete && Date.now() - lastTried(item) >= ENRICHMENT_RETRY_HOURS * 60 * 60 * 1000;
 }
 
-/** Fills TMDb ids, ratings, certifications and studios into up to one batch of unenriched items, in place. */
+/**
+ * Fills TMDb ids, ratings, certifications and studios into up to one batch of items, in place.
+ * Never-tried items go first, then the longest-untried, so successive syncs reach every item.
+ */
 async function enrichWithTmdb(items: ILibraryItem[], mediaType: MediaType, settings: ISettings): Promise<void> {
   const apiKey = tmdbApiKey(settings);
   if (!apiKey) return;
 
-  const itemsToEnrich = items.filter(isItemUnenriched).slice(0, ENRICHMENT_BATCH_SIZE);
+  const itemsToEnrich = items
+    .filter(isDueForEnrichment)
+    .sort((a, b) => lastTried(a) - lastTried(b))
+    .slice(0, ENRICHMENT_BATCH_SIZE);
   if (itemsToEnrich.length === 0) return;
 
   try {
     const enrichments = await new TMDbService(apiKey).enrichBatch(
       itemsToEnrich.map((item) => ({
+        tmdbId: item.tmdbId ? Number(item.tmdbId) : undefined,
         title: item.title,
         year: item.year,
         contentRating: item.contentRating,
@@ -352,11 +467,11 @@ async function enrichWithTmdb(items: ILibraryItem[], mediaType: MediaType, setti
 
     enrichments.forEach((enrichment, i) => {
       const item = itemsToEnrich[i];
-      let enriched = false;
+      item.attemptedEnrichmentAt = new Date();
 
       if (enrichment.tmdbId && !item.tmdbId) {
         item.tmdbId = String(enrichment.tmdbId);
-        enriched = true;
+        item.enrichedAt = item.attemptedEnrichmentAt;
       }
       if (enrichment.certification && !item.contentRating) {
         item.contentRating = enrichment.certification;
@@ -374,12 +489,6 @@ async function enrichWithTmdb(items: ILibraryItem[], mediaType: MediaType, setti
           item.studios = enrichment.studios;
         }
       }
-
-      if (enriched) {
-        item.enrichedAt = new Date();
-      } else {
-        item.attemptedEnrichmentAt = new Date();
-      }
     });
   } catch (err) {
     // Only TMDb is called here; a Plex sign-in failure cannot surface from this block.
@@ -389,8 +498,9 @@ async function enrichWithTmdb(items: ILibraryItem[], mediaType: MediaType, setti
 
 /**
  * Drops every stored library listing and visibility record, so the next read syncs from Plex
- * again. Only the dev-only E2E dataset switch uses it, after the fake Plex changes its library.
+ * again, and cached access with it. Only the dev-only E2E dataset switch uses it, after the fake Plex changes its library.
  */
 export async function dropAllStoredLibraries(): Promise<void> {
+  forgetLibraryAccess();
   await dropAllChunkedLibraries();
 }
