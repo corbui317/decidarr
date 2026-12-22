@@ -353,8 +353,10 @@ async function dropRedundantWatchedIndex(): Promise<void> {
     await WatchedItem.collection.dropIndex('userId_1');
   } catch (err) {
     // No such index, or no watched collection yet.
-    const code = (err as { codeName?: string }).codeName;
-    if (code !== 'IndexNotFound' && code !== 'NamespaceNotFound') throw err;
+    const { codeName, message } = err as { codeName?: string; message?: string };
+    if (codeName === 'IndexNotFound' || codeName === 'NamespaceNotFound') return;
+    // The index only costs some space, so failing to drop it must not stop the app.
+    logger.warn('Could not drop an unused watched items index', { error: message });
   }
 }
 
