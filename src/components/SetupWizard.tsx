@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useCallback, useRef, useEffect } from 'react';
-import { settingsApi, authApi, formatPlexLoginError, setStoredSetupSecret } from '@/lib/api';
+import { useState } from 'react';
+import { settingsApi, setStoredSetupSecret } from '@/lib/api';
+import { usePlexSignIn } from '@/hooks/usePlexSignIn';
 import StepIndicator from './setup/StepIndicator';
 import WelcomeStep from './setup/WelcomeStep';
 import PlexStep from './setup/PlexStep';
@@ -14,77 +15,28 @@ interface SetupWizardProps {
 
 type Step = 'welcome' | 'plex' | 'tmdb' | 'complete';
 
-const POLL_INTERVAL_MS = 2000;
-const POLL_TIMEOUT_MS = 10 * 60 * 1000;
-
 export default function SetupWizard({ onComplete }: SetupWizardProps) {
   const [step, setStep] = useState<Step>('welcome');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [plexConnected, setPlexConnected] = useState(false);
   const [plexUsername, setPlexUsername] = useState<string | null>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
   const [tmdbApiKey, setTmdbApiKey] = useState('');
   const [tmdbValid, setTmdbValid] = useState<boolean | null>(null);
   const [setupSecret, setSetupSecret] = useState('');
 
-  const stopPolling = useCallback(() => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => stopPolling, [stopPolling]);
-
-  const handlePlexOAuth = async () => {
-    setLoading(true);
+  const plexSignIn = usePlexSignIn((user) => {
+    setPlexConnected(true);
+    setPlexUsername(user.username);
     setError(null);
-    stopPolling();
+    setStep('tmdb');
+  }, 'Plex sign-in failed');
 
+  const handlePlexOAuth = () => {
     if (setupSecret.trim()) {
       setStoredSetupSecret(setupSecret.trim());
     }
-
-    try {
-      const { authUrl, state } = await authApi.startPlexLogin();
-      window.open(authUrl, '_blank', 'noopener,noreferrer');
-
-      const startedAt = Date.now();
-      pollRef.current = setInterval(async () => {
-        if (Date.now() - startedAt > POLL_TIMEOUT_MS) {
-          stopPolling();
-          setError('Plex authorization expired, please try again.');
-          setLoading(false);
-          return;
-        }
-
-        try {
-          const result = await authApi.pollPlexLogin(state);
-          if (!result.authorized) return;
-
-          stopPolling();
-
-          if (result.success && result.user) {
-            setPlexConnected(true);
-            setPlexUsername(result.user.username);
-            setStep('tmdb');
-            setLoading(false);
-          } else {
-            setError(result.error || 'Plex sign-in failed');
-            setLoading(false);
-          }
-        } catch (pollErr) {
-          stopPolling();
-          setError(formatPlexLoginError(pollErr));
-          setLoading(false);
-        }
-      }, POLL_INTERVAL_MS);
-    } catch (err) {
-      setError(formatPlexLoginError(err));
-      setLoading(false);
-    }
+    plexSignIn.start();
   };
 
   const handleTestTmdb = async () => {
@@ -138,12 +90,12 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
 
         {step === 'plex' && (
           <PlexStep
-            error={error}
+            error={plexSignIn.error}
             setupSecret={setupSecret}
             onSetupSecretChange={setSetupSecret}
             plexConnected={plexConnected}
             plexUsername={plexUsername}
-            loading={loading}
+            loading={plexSignIn.waiting}
             onBack={() => setStep('welcome')}
             onPlexOAuth={handlePlexOAuth}
             onNext={() => setStep('tmdb')}
