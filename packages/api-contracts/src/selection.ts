@@ -44,11 +44,17 @@ export const sanitizedLibraryItemSchema = z.object({
 });
 export type SanitizedLibraryItem = z.infer<typeof sanitizedLibraryItemSchema>;
 
+/** What a spin animation shows of a title it did not pick: its name and poster. */
+export const otherTitleSchema = sanitizedLibraryItemSchema.pick({ title: true, thumbPath: true });
+export type OtherTitle = z.infer<typeof otherTitleSchema>;
+
 export const selectionResultResponseSchema = z.object({
   selection: sanitizedLibraryItemSchema.extend({ tmdb: tmdbMatchSchema.nullable().optional() }),
   playLinks: playLinksSchema.nullable(),
   stats: z.object({ totalMatches: z.number() }),
   tvSelectionMode: tvSelectionModeSchema.optional(),
+  /** Titles from the same Pool as the pick, for animations to show. Not kept in spin history. */
+  otherTitles: z.array(otherTitleSchema).max(6).optional(),
 });
 export type SelectionResultResponse = z.infer<typeof selectionResultResponseSchema>;
 

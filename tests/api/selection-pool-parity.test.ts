@@ -37,30 +37,30 @@ const LIBRARY: ILibraryItem[] = SAMPLE_LIBRARY_ITEMS.map((item) =>
 const ALL = LIBRARY.map((item) => item.plexId);
 
 /** Seeds the user's cached, current view of lib-1, so the pool needs no Plex library listing. */
-async function seedLibraryView(user: IUser) {
+async function seedLibraryView(user: IUser, items: ILibraryItem[] = LIBRARY, libraryId = 'lib-1') {
   const expiresAt = new Date(Date.now() + 86_400_000);
   await chunkedStorage.writeLibrary('machine-1', {
-    libraryId: 'lib-1',
+    libraryId,
     libraryName: 'Movies',
     mediaType: 'movie',
-    items: LIBRARY,
+    items,
     lastSyncedAt: new Date(),
     expiresAt,
   });
   await chunkedStorage.writeVisibility('machine-1', user._id.toString(), {
-    libraryId: 'lib-1',
-    plexIds: ALL,
+    libraryId,
+    plexIds: items.map((item) => item.plexId),
     lastSyncedAt: new Date(),
     expiresAt,
   });
 }
 
-function fakePlexServer() {
+function fakePlexServer(items: ILibraryItem[] = LIBRARY) {
   return fakeIntegrations(
     routes({
       [`${TEST_PLEX_SERVER}/library/sections`]: () => plexSections([{ id: 'lib-1', title: 'Movies', type: 'movie' }]),
       ...Object.fromEntries(
-        LIBRARY.map(({ plexId, title, year }) => [
+        items.map(({ plexId, title, year }) => [
           `${TEST_PLEX_SERVER}/library/metadata/${plexId}`,
           () => plexMetadata([{ ratingKey: plexId, title, year, type: 'movie' }]),
         ])
@@ -120,6 +120,16 @@ async function pickableItems(params: Params, bearer?: string): Promise<string[]>
   }
   return [...picked].sort();
 }
+
+type OtherTitle = { title: string; thumbPath?: string };
+
+async function spinOnce(params: Params) {
+  const res = await randomPost(request('random', params) as never);
+  expect(res.status).toBe(200);
+  return (await res.json()) as { selection: { title: string }; otherTitles?: OtherTitle[] };
+}
+
+const titlesOf = (plexIds: string[]) => LIBRARY.filter((item) => plexIds.includes(item.plexId)).map((item) => item.title);
 
 const lib1 = (filters: Record<string, unknown>): Params => ({ libraryIds: ['lib-1'], mediaType: 'movie', filters });
 
@@ -186,6 +196,108 @@ describe('Selection pool: pool count equals what Spin can pick', () => {
 
     expect(pickable).toEqual(expected);
     expect(count).toBe(pickable.length);
+  });
+
+  // Every pool here holds at most seven titles, so the others are exactly the rest of it.
+  it.each(CASES.filter((c) => c.expected.length > 0))(
+    'the other titles of a spin are the rest of the counted pool: $name',
+    async ({ params, expected }) => {
+      const { selection, otherTitles } = await spinOnce(params);
+
+      expect(await poolCount(params)).toBe(expected.length);
+      expect([selection.title, ...(otherTitles ?? []).map((other) => other.title)].sort()).toEqual(
+        titlesOf(expected).sort()
+      );
+    }
+  );
+
+  it('never offers a title from a library the user cannot access, or one hidden from their view', async () => {
+    const foreign = { ...LIBRARY[0], plexId: '90', title: 'Forbidden Library Film' };
+    const hidden = { ...LIBRARY[0], plexId: '91', title: 'Hidden From This User' };
+    await seedLibraryView(user, [foreign], 'lib-9');
+    // The server's cache holds the hidden title, but this user's own view does not list it.
+    await chunkedStorage.writeLibrary('machine-1', {
+      libraryId: 'lib-1',
+      libraryName: 'Movies',
+      mediaType: 'movie',
+      items: [...LIBRARY, hidden],
+      lastSyncedAt: new Date(),
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+
+    const { selection, otherTitles } = await spinOnce({ ...lib1({}), libraryIds: ['lib-1', 'lib-9'] });
+
+    expect([selection.title, ...otherTitles!.map((other) => other.title)].sort()).toEqual(
+      titlesOf(['1', '2', '3', '4', '6']).sort()
+    );
+  });
+
+  describe('how many other titles a spin offers', () => {
+    const films = (count: number): ILibraryItem[] =>
+      Array.from({ length: count }, (_, i) => ({
+        ...LIBRARY[0],
+        plexId: `f${i}`,
+        title: `Film ${i}`,
+        thumbPath: `/library/metadata/f${i}/thumb/1`,
+      }));
+
+    async function spinPoolOf(items: ILibraryItem[]) {
+      await seedLibraryView(user, items);
+      fakePlexServer(items);
+      return spinOnce(lib1({}));
+    }
+
+    it('offers six distinct titles from a pool of ten, each with only a title and a poster reference', async () => {
+      const { selection, otherTitles } = await spinPoolOf(films(10));
+
+      const titles = otherTitles!.map((other) => other.title);
+      expect(titles).toHaveLength(6);
+      expect(new Set(titles).size).toBe(6);
+      expect(titles).not.toContain(selection.title);
+      for (const other of otherTitles!) {
+        const id = other.title.replace('Film ', 'f');
+        expect(other).toStrictEqual({ title: other.title, thumbPath: `/library/metadata/${id}/thumb/1` });
+      }
+    });
+
+    it.each([
+      [1, 0],
+      [4, 3],
+    ])('offers a pool of %i title(s) as %i other(s)', async (size, others) => {
+      const { otherTitles } = await spinPoolOf(films(size));
+      expect(otherTitles ?? []).toHaveLength(others);
+    });
+
+    it('never offers the freshly fetched title of the pick, when it differs from the cached one', async () => {
+      const items = films(4);
+      await seedLibraryView(user, items);
+      // Plex now calls every item "Film 1": the cache is out of date.
+      fakePlexServer(items.map((item) => ({ ...item, title: 'Film 1' })));
+      // Picks the first item, cached as "Film 0".
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+
+      const { selection, otherTitles } = await spinOnce(lib1({}));
+
+      expect(selection.title).toBe('Film 1');
+      expect(otherTitles!.map((other) => other.title).sort()).toEqual(['Film 2', 'Film 3']);
+    });
+
+    it('draws the other titles in a shuffled order, not the library order', async () => {
+      // Every draw lands mid-range: the pick is "Film 5".
+      vi.spyOn(Math, 'random').mockReturnValue(0.5);
+
+      const { selection, otherTitles } = await spinPoolOf(films(10));
+
+      expect(selection.title).toBe('Film 5');
+      expect(otherTitles!.map((other) => other.title)).toEqual([0, 6, 2, 7, 4, 8].map((i) => `Film ${i}`));
+    });
+
+    it('offers a title two items share only once, and never the picked title', async () => {
+      const copies = films(4).map((item, i) => ({ ...item, title: i < 2 ? 'Twin' : 'Other' }));
+      const { selection, otherTitles } = await spinPoolOf(copies);
+
+      expect(otherTitles!.map((other) => other.title)).toEqual([selection.title === 'Twin' ? 'Other' : 'Twin']);
+    });
   });
 
   it('counts Overseerr-available titles again once the Admin turns that filter off', async () => {

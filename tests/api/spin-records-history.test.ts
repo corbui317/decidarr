@@ -92,6 +92,20 @@ describe('Spin records history on the server', () => {
     expect(body.stats.totalMatches).toBe(3);
   });
 
+  it('keeps the other titles of a spin out of the history entry', async () => {
+    const { body } = await spin(DRAMA);
+    expect(body.otherTitles).toHaveLength(2);
+
+    const [entry] = await history();
+    expect(Object.keys(entry).sort()).toEqual(
+      [
+        '_id', 'createdAt', 'filtersSnapshot', 'libraryIds', 'mediaType', 'plexId',
+        'poolSizeAtSpin', 'spunAt', 'title', 'updatedAt', 'userId', 'year',
+      ]
+    );
+    for (const other of body.otherTitles) expect(JSON.stringify(entry)).not.toContain(other.title);
+  });
+
   it('records a mobile spin under the mobile user and tells their other devices', async () => {
     const friend = await seedTestUser({ plexUserId: 'friend-1', plexUsername: 'friend', isAdmin: false });
     const { accessToken } = await issueTokenPair(friend, 'device-friend');

@@ -2,6 +2,7 @@
 
 import { useRef, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
+import type { OtherTitle } from '@decidarr/api-contracts';
 import {
   AnimationSpeed,
   PlexItem,
@@ -21,6 +22,9 @@ interface SpinAnimationPlayerProps {
   variant: ResolvedAnimationStyle;
   result: PlexItem;
   speed: AnimationSpeed;
+  /** Shown by Plinko in the slots the pick does not take. */
+  otherTitles?: OtherTitle[];
+  random?: () => number;
   onComplete: () => void;
   onSkipReady?: (skip: () => void) => void;
 }
@@ -29,6 +33,8 @@ export default function SpinAnimationPlayer({
   variant,
   result,
   speed,
+  otherTitles,
+  random,
   onComplete,
   onSkipReady,
 }: SpinAnimationPlayerProps) {
@@ -108,7 +114,7 @@ export default function SpinAnimationPlayer({
       {variant === 'slots' && <SlotsAnimation {...common} />}
       {variant === 'roulette' && <RouletteAnimation {...common} />}
       {variant === 'wheel' && <WheelOfFortuneAnimation {...common} />}
-      {variant === 'plinko' && <PlinkoAnimation {...common} />}
+      {variant === 'plinko' && <PlinkoAnimation {...common} otherTitles={otherTitles} random={random} />}
 
       <motion.button
         type="button"

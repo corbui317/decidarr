@@ -63,6 +63,8 @@ export interface Pool {
   count: number;
   /** A random item from the pool; null when it is empty. */
   pick(): ILibraryItem | null;
+  /** Up to `limit` random pool items with distinct titles, none of them one of `exclude`. */
+  others(exclude: string[], limit: number): ILibraryItem[];
   /** What each active filter removed, in order, and why the pool is empty when one emptied it. */
   breakdown(): { breakdown: FilterBreakdown[]; emptyReason: string | null };
 }
@@ -226,6 +228,7 @@ function emptyPool(problem: PoolProblem, libraryIds: string[] = []): Pool {
     dataStats: EMPTY_DATA_STATS,
     count: 0,
     pick: () => null,
+    others: () => [],
     breakdown: () => ({ breakdown: [], emptyReason: POOL_PROBLEMS[problem].emptyReason }),
   };
 }
@@ -277,6 +280,20 @@ export async function loadPool(session: Session, { libraryIds, mediaType, filter
     dataStats,
     count: matching.length,
     pick: () => (matching.length ? matching[Math.floor(Math.random() * matching.length)] : null),
+    others: (exclude, limit) => {
+      const seen = new Set(exclude);
+      const rest = [...matching];
+      const others: ILibraryItem[] = [];
+      // A Fisher-Yates shuffle that stops once enough titles are drawn.
+      for (let i = 0; i < rest.length && others.length < limit; i++) {
+        const j = i + Math.floor(Math.random() * (rest.length - i));
+        [rest[i], rest[j]] = [rest[j], rest[i]];
+        if (seen.has(rest[i].title)) continue;
+        seen.add(rest[i].title);
+        others.push(rest[i]);
+      }
+      return others;
+    },
     breakdown: () => {
       const breakdown: FilterBreakdown[] = [];
       let emptyReason: string | null = null;

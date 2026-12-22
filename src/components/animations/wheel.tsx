@@ -104,7 +104,7 @@ export const WheelOfFortuneAnimation = forwardRef<SpinAnimationHandle, WheelAnim
     const colors = ['#e11d48', '#2563eb', '#16a34a', '#ca8a04', '#9333ea', '#0891b2', '#ea580c', '#4f46e5'];
 
     return (
-      <div className="flex flex-col items-center">
+      <div className="flex flex-col items-center" data-animation="wheel">
         <div className="relative w-64 h-60 overflow-hidden rounded-xl border-4 border-yellow-400 bg-gray-900 shadow-2xl">
           <div className="absolute right-0 top-1/2 -translate-y-1/2 z-10 flex justify-end pointer-events-none">
             <div className="w-0 h-0 border-y-[12px] border-r-[18px] border-y-transparent border-r-yellow-300" />

@@ -105,7 +105,7 @@ export const SlotsAnimation = forwardRef<SpinAnimationHandle, SlotsAnimationProp
     }, [runAnimation, clearTimers]);
 
     return (
-      <div className="flex flex-col items-center">
+      <div className="flex flex-col items-center" data-animation="slots">
         <div className="relative">
           <div
             className="absolute -top-4 left-1/2 -translate-x-1/2 bg-decidarr-primary
