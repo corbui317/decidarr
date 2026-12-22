@@ -88,4 +88,13 @@ describe('SyncProvider', () => {
     await wait(200);
     expect(server.changes).toHaveBeenCalledTimes(2);
   });
+
+  it('ends the session when the server refuses a sync', async () => {
+    server.bootstrap.mockImplementationOnce(() => Promise.reject(Object.assign(new Error('no'), { status: 401 })));
+
+    render(app());
+    await wait(100);
+
+    expect(auth.current.endSession).toHaveBeenCalled();
+  });
 });

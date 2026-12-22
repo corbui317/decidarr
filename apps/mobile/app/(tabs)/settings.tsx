@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -25,31 +25,44 @@ export default function SettingsScreen() {
   const [sections, setSections] = useState<LibrarySection[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  /** Unsaved choices stay on screen: a later sync must not put the cached ones back. */
+  const edited = useRef(false);
+
+  const handleFailure = useCallback(
+    (err: unknown, show: (message: string) => void) => {
+      if (requiresSignIn(err)) {
+        Alert.alert('Sign in again', (err as Error).message);
+        auth.endSession();
+        return;
+      }
+      show((err as Error).message);
+    },
+    [auth]
+  );
 
   const loadLibraries = useCallback(async () => {
     const prefs = await getCachedPreferences();
-    if (prefs?.selectedLibraries) {
+    if (prefs?.selectedLibraries && !edited.current) {
       setSelected(prefs.selectedLibraries as string[]);
     }
 
     if (!auth.isOnline) return;
-    const token = await auth.getValidAccessToken();
-    if (!token) return;
 
     setLoading(true);
+    setLoadError(null);
     try {
       const response = await coreApi.getSections();
       setSections(
         response.sections.filter((s) => s.type === 'movie' || s.type === 'show')
       );
     } catch (err) {
-      if (!requiresSignIn(err)) throw err;
-      Alert.alert('Sign in again', (err as Error).message);
-      await auth.logout(false);
+      handleFailure(err, setLoadError);
     } finally {
       setLoading(false);
     }
-  }, [auth]);
+  }, [auth.isOnline, handleFailure]);
 
   useEffect(() => {
     loadLibraries();
@@ -60,6 +73,7 @@ export default function SettingsScreen() {
   }
 
   const toggleLibrary = (id: string) => {
+    edited.current = true;
     setSelected((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
@@ -70,11 +84,16 @@ export default function SettingsScreen() {
       Alert.alert('Offline', 'Library changes require a network connection.');
       return;
     }
-    const token = await auth.getValidAccessToken();
-    if (!token) return;
 
-    await coreApi.updatePreferences({ selectedLibraries: selected });
+    setSaveError(null);
+    try {
+      await coreApi.updatePreferences({ selectedLibraries: selected });
+    } catch (err) {
+      handleFailure(err, setSaveError);
+      return;
+    }
     await sync.syncNow();
+    edited.current = false;
     Alert.alert('Saved', 'Library selection updated.');
   };
 
@@ -112,6 +131,21 @@ export default function SettingsScreen() {
 
         <Text style={styles.sectionTitle}>Libraries</Text>
         {loading ? <ActivityIndicator color="#e5a00d" /> : null}
+        {loadError ? (
+          <>
+            <Text style={styles.error} accessibilityRole="alert">
+              Couldn’t load your libraries: {loadError}
+            </Text>
+            <Pressable
+              style={({ pressed }) => [styles.button, pressed && styles.pressed]}
+              onPress={loadLibraries}
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading libraries"
+            >
+              <Text style={styles.buttonText}>Retry</Text>
+            </Pressable>
+          </>
+        ) : null}
         {sections.map((section) => {
           const active = selected.includes(section.id);
           return (
@@ -131,6 +165,11 @@ export default function SettingsScreen() {
           );
         })}
 
+        {saveError ? (
+          <Text style={styles.error} accessibilityRole="alert">
+            Couldn’t save your libraries: {saveError}
+          </Text>
+        ) : null}
         <Pressable
           style={({ pressed }) => [styles.button, pressed && styles.pressed]}
           onPress={saveLibraries}
@@ -169,6 +208,7 @@ const styles = StyleSheet.create({
   },
   libraryActive: { borderColor: '#e5a00d', backgroundColor: '#1a2438' },
   libraryText: { color: '#f8fafc', fontSize: 15 },
+  error: { color: '#f87171', fontSize: 14 },
   button: {
     minHeight: 48,
     borderRadius: 12,

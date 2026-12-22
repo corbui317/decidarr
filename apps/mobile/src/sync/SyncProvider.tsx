@@ -38,7 +38,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       },
       now: () => new Date(),
       getAccessToken: () => authRef.current.getValidAccessToken(),
-      onSignInRequired: () => {},
+      onSignInRequired: () => authRef.current.endSession(),
     })
   );
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot);
