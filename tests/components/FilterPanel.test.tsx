@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import FilterPanel from '@/components/FilterPanel';
 import { DEFAULT_FILTERS } from '@decidarr/api-contracts';
+import { libraryApi } from '@/lib/api';
 
 vi.mock('@/lib/api', () => ({
   libraryApi: {
@@ -170,5 +171,45 @@ describe('FilterPanel', () => {
 
     // Both should follow the same pattern:
     // If item not in array, add it; if in array, remove it
+  });
+
+  it('clears the listed and selected collections once no library is selected', async () => {
+    vi.mocked(libraryApi.getCollections).mockResolvedValue({
+      collections: [{ ratingKey: '7', title: 'Heists', childCount: 2, libraryId: 'lib-1' }],
+    });
+    const filters = { ...DEFAULT_FILTERS, collections: ['7'] };
+    const panel = (libraryIds: string[]) => (
+      <FilterPanel libraryIds={libraryIds} filters={filters} onFiltersChange={onFiltersChange} />
+    );
+    const { rerender } = render(panel(['lib-1']));
+    await openFilters();
+    expect(await screen.findByText('Heists')).toBeInTheDocument();
+
+    rerender(panel([]));
+
+    expect(screen.queryByText('Heists')).not.toBeInTheDocument();
+    expect(onFiltersChange).toHaveBeenCalledWith(expect.objectContaining({ collections: [] }));
+  });
+
+  it('keeps a minimum score of 0 and drops the range once both ends are cleared', async () => {
+    const user = userEvent.setup();
+    const panel = (ratingRange: { min?: number; max?: number } | null) => (
+      <FilterPanel
+        libraryIds={['lib-1']}
+        filters={{ ...DEFAULT_FILTERS, ratingRange }}
+        onFiltersChange={onFiltersChange}
+        totalItems={100}
+        dataStats={dataStats}
+      />
+    );
+    const { rerender } = render(panel(null));
+    await openFilters();
+    await user.type(await screen.findByLabelText('Minimum score'), '0');
+    expect(onFiltersChange).toHaveBeenLastCalledWith(expect.objectContaining({ ratingRange: { min: 0 } }));
+
+    rerender(panel({ min: 0 }));
+    expect(screen.getByText('1')).toBeInTheDocument(); // the active filter count
+    await user.clear(screen.getByLabelText('Minimum score'));
+    expect(onFiltersChange).toHaveBeenLastCalledWith(expect.objectContaining({ ratingRange: null }));
   });
 });

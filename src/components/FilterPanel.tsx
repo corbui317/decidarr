@@ -48,6 +48,13 @@ interface FilterPanelProps {
 // Minimum percentage of items that must have data for a filter to be shown
 const MIN_DATA_THRESHOLD = 10;
 
+/** `range` with one end set, or left out when empty; null once neither end is set. */
+function withEnd<K extends string>(range: Partial<Record<K, number>> | null, end: K, value: number | undefined) {
+  const next: Partial<Record<K, number>> = { ...range, [end]: value };
+  if (value === undefined) delete next[end];
+  return Object.keys(next).length ? next : null;
+}
+
 export default function FilterPanel({
   libraryIds,
   filters,
@@ -104,6 +111,7 @@ export default function FilterPanel({
         studios: [],
       });
       setGenres([]);
+      setCollections([]);
       return;
     }
 
@@ -130,6 +138,13 @@ export default function FilterPanel({
     };
   }, [libraryIds]);
 
+  // With no library selected there are no collections to filter by.
+  useEffect(() => {
+    if (libraryIds.length === 0 && filters.collections?.length) {
+      onFiltersChange({ ...filters, collections: [] });
+    }
+  }, [libraryIds, filters, onFiltersChange]);
+
   // Shared helper for toggling array filters
   const toggleArrayItem = <K extends 'genres' | 'contentRatings' | 'studios' | 'collections'>(
     key: K,
@@ -148,19 +163,17 @@ export default function FilterPanel({
   const toggleCollection = (ratingKey: string) => toggleArrayItem('collections', ratingKey);
 
   const updateYearRange = (key: 'start' | 'end', value: string) => {
-    const current = filters.yearRange || { start: yearRange.min, end: yearRange.max };
     onFiltersChange({
       ...filters,
-      yearRange: { ...current, [key]: parseInt(value) || null },
+      yearRange: withEnd(filters.yearRange, key, parseInt(value) || undefined),
     });
   };
 
   const updateRatingRange = (key: 'min' | 'max', value: string) => {
-    const current = filters.ratingRange || { min: filterOptions.ratingRange.min, max: filterOptions.ratingRange.max };
     const numValue = parseFloat(value);
     onFiltersChange({
       ...filters,
-      ratingRange: { ...current, [key]: isNaN(numValue) ? null : numValue },
+      ratingRange: withEnd(filters.ratingRange, key, isNaN(numValue) ? undefined : numValue),
       ratingFilter: null, // Clear preset when using custom range
     });
   };
