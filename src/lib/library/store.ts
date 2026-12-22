@@ -1,6 +1,9 @@
 /**
  * The library item store: the one place that reads and writes cached library items.
  *
+ * Every read takes a Session and the requested library ids, and works out here which of those
+ * libraries the person can open, so no caller can skip that check. No ids means no libraries.
+ *
  * Item metadata and enrichment are shared per server and library, so enrichment work is not
  * repeated. Visibility is per user: each user's visible item keys are fetched with that user's
  * own Plex server token and stored separately, and every read intersects the two, so a Friend
@@ -9,12 +12,12 @@
  * Plex once it is older than VISIBILITY_BOUND_MS, so a restriction the Admin adds or tightens
  * applies within that bound rather than at the next library sync.
  */
-import type { LibraryFilterOptionsResponse, LibraryYearsResponse, MediaType } from '@decidarr/api-contracts';
-import type { LibraryAccess } from '@/lib/auth';
+import type { LibraryFilterOptionsResponse, LibraryYearsResponse, MediaType, PlexCollection } from '@decidarr/api-contracts';
 import type { ILibraryItem } from '@/lib/models/LibraryCache';
 import { getOrCreateSettings, type ISettings } from '@/lib/models/Settings';
 import { DomainError } from '@/lib/request/errors';
-import { PlexService } from '@/lib/services/plex';
+import type { Session } from '@/lib/request/session';
+import { isPlexSignInRequired, PlexService, type PlexLibrary } from '@/lib/services/plex';
 import { TMDbService } from '@/lib/services/tmdb';
 import { enrichWithOverseerr } from '@/lib/services/overseerr-sync';
 import { createLogger } from '@/lib/logger';
@@ -25,12 +28,94 @@ const logger = createLogger('LibraryStore');
 
 const storage: LibraryStorage = chunkedStorage;
 
+/** How one Session reaches the configured Plex server. */
+interface LibraryAccess {
+  userId: string;
+  plexToken: string;
+  plexServerUrl: string;
+  plexMachineId: string | null;
+}
+
+async function accessFor(session: Session): Promise<LibraryAccess> {
+  const settings = await getOrCreateSettings();
+  return {
+    userId: session.userId.toString(),
+    plexToken: session.plex.token,
+    plexServerUrl: session.plex.serverUrl,
+    plexMachineId: settings.plexMachineId || null,
+  };
+}
+
+const plexFor = (access: LibraryAccess) =>
+  new PlexService(access.plexToken, access.plexServerUrl, access.plexMachineId);
+
 /** The storage key for the configured Plex server. */
 function serverOf(access: LibraryAccess): string {
   return access.plexMachineId || 'unknown';
 }
 
+const SECTIONS_TTL_MS = 60_000;
+const sectionsCache = new Map<string, { sections: PlexLibrary[]; expiresAt: number }>();
+
+/** Drops cached library access, of one user or (after a Plex server change) of everyone. */
+export function forgetLibraryAccess(userId?: string): void {
+  if (!userId) return sectionsCache.clear();
+  for (const key of Array.from(sectionsCache.keys())) {
+    if (key.startsWith(`${userId}:`)) sectionsCache.delete(key);
+  }
+}
+
+/** The movie and show sections this user's own server token opens, asked of Plex at most once a minute. */
+async function openSections(access: LibraryAccess): Promise<PlexLibrary[]> {
+  const key = `${access.userId}:${access.plexMachineId ?? ''}`;
+  const cached = sectionsCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.sections;
+
+  const sections = (await plexFor(access).getLibrarySections()).filter(
+    (section) => section.type === 'movie' || section.type === 'show'
+  );
+  sectionsCache.set(key, { sections, expiresAt: Date.now() + SECTIONS_TTL_MS });
+  return sections;
+}
+
+/** The requested libraries this user can open, each once, in the order asked. */
+async function openIds(access: LibraryAccess, libraryIds: string[]): Promise<string[]> {
+  if (libraryIds.length === 0) return [];
+  const open = new Set((await openSections(access)).map((section) => section.id));
+  return [...new Set(libraryIds)].filter((id) => open.has(id));
+}
+
+/** The libraries this Session can open. */
+export async function sectionsFor(session: Session): Promise<PlexLibrary[]> {
+  return openSections(await accessFor(session));
+}
+
+/** The collections of the requested libraries this Session can open, by title. */
+export async function collectionsFor(session: Session, libraryIds: string[]): Promise<PlexCollection[]> {
+  const access = await accessFor(session);
+  const plex = plexFor(access);
+  const perLibrary = await Promise.all(
+    (await openIds(access, libraryIds)).map(async (libraryId) => {
+      try {
+        return (await plex.getCollections(libraryId)).map(({ ratingKey, title, childCount }) => ({
+          ratingKey,
+          title,
+          childCount,
+          libraryId,
+        }));
+      } catch (err) {
+        if (isPlexSignInRequired(err)) throw err;
+        logger.warn('Failed to get collections for library', { libraryId, error: (err as Error).message });
+        return [];
+      }
+    })
+  );
+  return perLibrary.flat().sort((a, b) => a.title.localeCompare(b.title));
+}
+
 export interface LibraryView {
+  /** The requested libraries this user can open; empty when none of them is shared with them. */
+  libraryIds: string[];
   /** The requested libraries' items this user may see. */
   items: ILibraryItem[];
   /** When this user's view of the requested libraries was last synced from Plex; null when none was. */
@@ -84,18 +169,21 @@ const MAX_REFRESH_ROUNDS = 3;
  * A view is served only while its listing is within VISIBILITY_BOUND_MS or was requested after
  * this read began (Plex or enrichment may take longer than the bound); a view joined from an
  * older refresh is confirmed again, and a read that cannot get one fails as unconfirmed.
- * Callers pass only library ids the user can access (see getAccessibleLibraryIds).
+ * `refresh` syncs the libraries from Plex first, whatever is cached.
  */
 export async function itemsFor(
-  access: LibraryAccess,
-  { libraryIds, mediaType }: { libraryIds: string[]; mediaType?: MediaType }
+  session: Session,
+  { libraryIds: requested, mediaType, refresh }: { libraryIds: string[]; mediaType?: MediaType; refresh?: boolean }
 ): Promise<LibraryView> {
+  const access = await accessFor(session);
+  const libraryIds = await openIds(access, requested);
+  if (refresh) await Promise.all(libraryIds.map((id) => syncLibrary(access, id)));
   const startedAt = Date.now();
   let { libraries, visible } = await read(access, libraryIds);
   const wanted = libraryIds.filter((id) => !mediaType || (libraries.get(id)?.mediaType ?? mediaType) === mediaType);
   const servable = (set: VisibleSet) => !isUnconfirmed(set) || set.lastSyncedAt.getTime() >= startedAt;
 
-  let fromCache = true;
+  let fromCache = !refresh;
   for (let round = 0; ; round++) {
     const stale = wanted.filter((id) => needsSync(libraries.get(id), visible.get(id)));
     const unconfirmed = wanted.filter((id) => !stale.includes(id) && !servable(visible.get(id)!));
@@ -120,7 +208,7 @@ export async function itemsFor(
     if (!lastSyncedAt || set.lastSyncedAt < lastSyncedAt) lastSyncedAt = set.lastSyncedAt;
   }
 
-  return { items, lastSyncedAt, fromCache };
+  return { libraryIds, items, lastSyncedAt, fromCache };
 }
 
 export interface LibraryFacets {
@@ -158,8 +246,8 @@ function compareContentRatings(a: string, b: string): number {
 }
 
 /** The filter values present among the items of `libraryIds` this user may see. */
-export async function facets(access: LibraryAccess, libraryIds: string[]): Promise<LibraryFacets> {
-  const { items } = await itemsFor(access, { libraryIds });
+export async function facets(session: Session, libraryIds: string[]): Promise<LibraryFacets> {
+  const { items } = await itemsFor(session, { libraryIds });
 
   const genres = new Set<string>();
   const contentRatings = new Set<string>();
@@ -204,7 +292,7 @@ function once(kind: string, access: LibraryAccess, libraryId: string, work: () =
  * user's visible set, and keeps every shared item another user can still see. Concurrent
  * syncs of the same user's library share one fetch.
  */
-export function syncLibrary(access: LibraryAccess, libraryId: string): Promise<void> {
+function syncLibrary(access: LibraryAccess, libraryId: string): Promise<void> {
   return once('sync', access, libraryId, () => fetchAndStore(access, libraryId));
 }
 
@@ -219,7 +307,7 @@ function confirmVisibility(access: LibraryAccess, library: StoredLibrary, visibl
     // A caller that read the set just before another confirmation finished finds it fresh here.
     const [current] = await storage.readVisibility(serverOf(access), access.userId, [library.libraryId]);
     if (current && !isUnconfirmed(current)) return;
-    const plex = new PlexService(access.plexToken, access.plexServerUrl, access.plexMachineId);
+    const plex = plexFor(access);
     const lastSyncedAt = new Date();
     const plexIds = (await plex.getLibraryItems(library.libraryId)).map((item) => item.plexId);
     const shared = new Set(library.items.map((item) => item.plexId));
@@ -238,9 +326,9 @@ function confirmVisibility(access: LibraryAccess, library: StoredLibrary, visibl
 async function fetchAndStore(access: LibraryAccess, libraryId: string): Promise<void> {
   const settings = await getOrCreateSettings();
   const server = serverOf(access);
-  const plex = new PlexService(access.plexToken, access.plexServerUrl, access.plexMachineId);
+  const plex = plexFor(access);
 
-  const section = (await plex.getLibrarySections()).find((s) => s.id === libraryId);
+  const section = (await openSections(access)).find((s) => s.id === libraryId);
   if (!section) {
     throw new DomainError('NOT_FOUND', 'Library not found');
   }
@@ -388,8 +476,9 @@ async function enrichWithTmdb(items: ILibraryItem[], mediaType: MediaType, setti
 
 /**
  * Drops every stored library listing and visibility record, so the next read syncs from Plex
- * again. Only the dev-only E2E dataset switch uses it, after the fake Plex changes its library.
+ * again, and cached access with it. Only the dev-only E2E dataset switch uses it, after the fake Plex changes its library.
  */
 export async function dropAllStoredLibraries(): Promise<void> {
+  forgetLibraryAccess();
   await dropAllChunkedLibraries();
 }

@@ -1,7 +1,5 @@
 import { libraryGenresResponseSchema, libraryIdsQuerySchema } from '@decidarr/api-contracts';
 import { route } from '@/lib/request/route';
-import { getAccessibleLibraryIds } from '@/lib/auth';
-import { getOrCreateSettings } from '@/lib/models/Settings';
 import { facets } from '@/lib/library/store';
 
 // Reads the session and database on every request; never prerender at build time.
@@ -18,14 +16,7 @@ export const GET = route(
       return reply({ genres: [] });
     }
 
-    const settings = await getOrCreateSettings();
-    const access = {
-      userId: session.userId.toString(),
-      plexToken: session.plex.token,
-      plexServerUrl: session.plex.serverUrl,
-      plexMachineId: settings.plexMachineId || null,
-    };
-    const { genres } = await facets(access, await getAccessibleLibraryIds(access, ids));
+    const { genres } = await facets(session, ids);
 
     return reply({ genres });
   }
