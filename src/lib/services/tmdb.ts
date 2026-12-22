@@ -35,6 +35,17 @@ async function getLimit(): Promise<LimitFn> {
   return _pLimit(5);
 }
 
+/** A title with case, accents and punctuation set aside. */
+const comparable = (title: string) =>
+  title
+    .normalize('NFKD')
+    // Latin, Greek and Cyrillic accents only: other scripts' marks change the word.
+    .replace(/[\u0300-\u036f]/g, '')
+    .normalize('NFC')
+    .toLowerCase()
+    .replace(/&/g, 'and')
+    .replace(/[^\p{L}\p{M}\p{N}]/gu, '') || title;
+
 export class TMDbService {
   private client: IntegrationClient;
   private imageBaseUrl = 'https://image.tmdb.org/t/p';
@@ -188,21 +199,17 @@ export class TMDbService {
   }
 
   /**
-   * Enrich a Plex item with missing data from TMDb.
+   * Enrich a Plex item with missing data from TMDb, by its id when known and by search otherwise.
    * Certification and full-details calls are run in parallel where possible.
    */
   async enrichPlexItem(
     title: string,
     year: number | undefined,
     type: 'movie' | 'show',
-    existingData: { contentRating?: string; rating?: number; studio?: string }
+    existingData: { tmdbId?: number; contentRating?: string; rating?: number; studio?: string }
   ): Promise<TMDbEnrichmentData> {
-    if (existingData.contentRating && existingData.rating && existingData.studio) {
-      return {};
-    }
-
-    const match = await this.matchPlexItem(title, year, type);
-    if (!match) return {};
+    const tmdbId = existingData.tmdbId ?? (await this.matchPlexItem(title, year, type))?.tmdbId;
+    if (!tmdbId) return {};
 
     const needsCert = !existingData.contentRating;
     const needsDetails = !existingData.rating || !existingData.studio;
@@ -211,17 +218,17 @@ export class TMDbService {
     const [certResult, detailsResult] = await Promise.all([
       needsCert
         ? (type === 'movie'
-            ? this.getMovieCertification(match.tmdbId)
-            : this.getTVContentRating(match.tmdbId))
+            ? this.getMovieCertification(tmdbId)
+            : this.getTVContentRating(tmdbId))
         : Promise.resolve(null),
       needsDetails
         ? (type === 'movie'
-            ? this.getMovieFullDetails(match.tmdbId)
-            : this.getTVFullDetails(match.tmdbId))
+            ? this.getMovieFullDetails(tmdbId)
+            : this.getTVFullDetails(tmdbId))
         : Promise.resolve<TMDbEnrichmentData>({}),
     ]);
 
-    const result: TMDbEnrichmentData = { tmdbId: match.tmdbId };
+    const result: TMDbEnrichmentData = { tmdbId };
 
     if (certResult) result.certification = certResult;
 
@@ -235,6 +242,15 @@ export class TMDbService {
     return result;
   }
 
+  /** The TMDb record for a known id; null when TMDb has none or cannot be reached. */
+  async lookup(tmdbId: number, type: 'movie' | 'show'): Promise<{ voteAverage?: number; overview?: string } | null> {
+    const data = (await (type === 'movie' ? this.getMovieDetails(tmdbId) : this.getTVDetails(tmdbId))) as {
+      vote_average?: number;
+      overview?: string;
+    } | null;
+    return data && { voteAverage: data.vote_average, overview: data.overview };
+  }
+
   async matchPlexItem(
     title: string,
     year?: number,
@@ -246,18 +262,18 @@ export class TMDbService {
         : await this.searchTVShow(title, year)
     ) as Record<string, unknown>[];
 
-    if (results.length === 0) return null;
-
-    const match =
-      results.find(r => {
-        const rTitle = ((r.title || r.name || '') as string).toLowerCase();
-        const rYear = (r.release_date || r.first_air_date) as string | undefined;
-        const matchYear = rYear ? parseInt(rYear.split('-')[0]) : null;
-        return (
-          rTitle === title.toLowerCase() &&
-          (!year || !matchYear || Math.abs(year - matchYear) <= 1)
-        );
-      }) || results[0];
+    // Only a result with this title (and year, when both are known): no match beats a wrong one.
+    const wanted = comparable(title);
+    const match = results.find((r) => {
+      const named = [r.title, r.name, r.original_title, r.original_name];
+      const released = (r.release_date || r.first_air_date) as string | undefined;
+      const matchYear = released ? parseInt(released) : null;
+      return (
+        named.some((name) => typeof name === 'string' && comparable(name) === wanted) &&
+        (!year || !matchYear || Math.abs(year - matchYear) <= 1)
+      );
+    });
+    if (!match) return null;
 
     return {
       tmdbId: match.id as number,
@@ -278,7 +294,7 @@ export class TMDbService {
    * hitting TMDb's 40 req/10s rate limit.
    */
   async enrichBatch(
-    items: { title: string; year?: number; contentRating?: string; rating?: number; studio?: string }[],
+    items: { tmdbId?: number; title: string; year?: number; contentRating?: string; rating?: number; studio?: string }[],
     type: 'movie' | 'show',
     concurrency = 5
   ): Promise<TMDbEnrichmentData[]> {
@@ -288,6 +304,7 @@ export class TMDbService {
       items.map(item =>
         run(() =>
           this.enrichPlexItem(item.title, item.year, type, {
+            tmdbId: item.tmdbId,
             contentRating: item.contentRating,
             rating: item.rating,
             studio: item.studio,

@@ -38,7 +38,11 @@ export const POST = route(
     let tmdb: TmdbMatch | null = null;
     const tmdbApiKey = settings.getDecryptedTmdbKey();
     if (tmdbApiKey) {
-      const match = await new TMDbService(tmdbApiKey).matchPlexItem(fullDetails.title, fullDetails.year, mediaType);
+      const service = new TMDbService(tmdbApiKey);
+      const tmdbId = fullDetails.tmdbId ?? picked.tmdbId;
+      const match =
+        (tmdbId ? await service.lookup(Number(tmdbId), mediaType) : null) ??
+        (await service.matchPlexItem(fullDetails.title, fullDetails.year, mediaType));
       tmdb = match && { voteAverage: match.voteAverage, overview: match.overview };
     }
 

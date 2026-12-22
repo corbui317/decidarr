@@ -191,8 +191,6 @@ export const userPreferencesApi = {
 export const libraryApi = {
   getSections: () => client.library.getSections(),
   getItems: client.library.getItems,
-  getGenres: client.library.getGenres,
-  getYears: client.library.getYears,
   getStudios: () => client.library.getStudios(),
   getFilterOptions: client.library.getFilterOptions,
   getCollections: client.library.getCollections,
