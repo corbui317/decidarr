@@ -100,12 +100,6 @@ export function isPlexSignInRequired(err: unknown): boolean {
 }
 
 /**
- * The configured Plex server, reached with one user's access token for that server
- * (never a plex.tv account token). A 401 from the server means that token stopped
- * working, and surfaces as an IntegrationError with status 401 that callers map to
- * "sign in again".
- */
-/**
  * The machine id of the Plex server at `serverUrl`, from /identity, which Plex answers without a
  * token, so no user's token is sent to a server before it is known to be this install's. Null when
  * nothing there answers as a Plex server.
@@ -114,6 +108,12 @@ export function readPlexServerIdentity(serverUrl: string): Promise<string | null
   return new PlexService(null, serverUrl).fetchMachineIdFromServer().catch(() => null);
 }
 
+/**
+ * The configured Plex server, reached with one user's access token for that server
+ * (never a plex.tv account token). A 401 from the server means that token stopped
+ * working, and surfaces as an IntegrationError with status 401 that callers map to
+ * "sign in again".
+ */
 export class PlexService {
   private serverUrl: string;
   private machineId: string | null;

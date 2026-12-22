@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import { Types } from 'mongoose';
 import type {
   MutationResult,
@@ -122,10 +121,6 @@ export async function getChanges(
   return { changes, nextCursor, hasMore };
 }
 
-function hashMutationResult(result: MutationResult): string {
-  return crypto.createHash('sha256').update(JSON.stringify(result)).digest('hex');
-}
-
 /** When the client made the change, never later than now. */
 function clientTime(clientChangedAt: string): Date {
   return new Date(Math.min(Date.parse(clientChangedAt), Date.now()));
@@ -180,7 +175,6 @@ export async function applyMutations(
       status: result.status,
       revision,
       conflictReason: result.status === 'conflict' ? result.reason : result.status === 'rejected' ? result.code : undefined,
-      resultHash: hashMutationResult(result),
     });
     results.push(result);
   };

@@ -42,7 +42,6 @@ export async function clearLocalData(): Promise<void> {
     DELETE FROM spin_history;
     DELETE FROM sync_state;
     DELETE FROM mutation_queue;
-    DELETE FROM auth_session_metadata;
   `);
 }
 

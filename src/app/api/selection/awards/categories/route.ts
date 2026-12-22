@@ -1,12 +1,13 @@
-import { awardCategoriesResponseSchema } from '@decidarr/api-contracts';
+import { awardCategoriesResponseSchema, type AwardCategory } from '@decidarr/api-contracts';
 import { route } from '@/lib/request/route';
-import { TMDbService } from '@/lib/services/tmdb';
 
-export const GET = route({ access: 'public', response: awardCategoriesResponseSchema }, async ({ reply }) => {
-  const tmdbApiKey = process.env.TMDB_API_KEY || 'dummy';
+/** The score presets a person can filter by. */
+const CATEGORIES: AwardCategory[] = [
+  { id: 'top_rated', name: 'Top Rated (8.0+)', icon: 'star' },
+  { id: 'critically_acclaimed', name: 'Highly Rated (7.5+)', icon: 'oscar' },
+  { id: 'hidden_gems', name: 'Hidden Gems (6.5-8.0)', icon: 'masks' },
+];
 
-  const tmdbService = new TMDbService(tmdbApiKey);
-  const categories = tmdbService.getRatingCategories();
-
-  return reply({ categories });
-});
+export const GET = route({ access: 'public', response: awardCategoriesResponseSchema }, async ({ reply }) =>
+  reply({ categories: CATEGORIES })
+);

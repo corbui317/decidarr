@@ -8,7 +8,6 @@ import { fakeIntegrations, fakePlexTv } from '../../helpers/fake-integrations';
 
 import { POST as plexStartPost } from '@/app/api/auth/plex/start/route';
 import { GET as plexPollGet } from '@/app/api/auth/plex/poll/route';
-import { POST as loginPost } from '@/app/api/auth/login/route';
 import { GET as meGet } from '@/app/api/auth/me/route';
 
 describe('Auth hardening', () => {
@@ -24,10 +23,10 @@ describe('Auth hardening', () => {
   });
 
   describe('Rate limiting', () => {
-    it('returns 429 after exhausting the global ceiling on /api/auth/login', async () => {
+    it('returns 429 after exhausting the global ceiling on /api/auth/plex/start', async () => {
       // No TRUST_PROXY and no client-supplied identity: these requests are indistinguishable,
       // so only the per-endpoint global ceiling (not a shared per-client bucket) applies.
-      const makeRequest = () => loginPost(new Request('http://localhost/api/auth/login', { method: 'POST' }));
+      const makeRequest = () => plexStartPost(new Request('http://localhost/api/auth/plex/start', { method: 'POST' }));
 
       const responses = [];
       for (let i = 0; i < 51; i++) {
@@ -35,7 +34,7 @@ describe('Auth hardening', () => {
       }
 
       const statuses = responses.map((r) => r.status);
-      expect(statuses.slice(0, 50)).toEqual(Array(50).fill(410));
+      expect(statuses.slice(0, 50)).toEqual(Array(50).fill(200));
       expect(statuses[50]).toBe(429);
 
       const rateLimitedResponse = responses[50];
@@ -49,7 +48,7 @@ describe('Auth hardening', () => {
       const { user } = await authenticateTestSession();
 
       const makeLoginAttempt = () =>
-        loginPost(new Request('http://localhost/api/auth/login', { method: 'POST' }));
+        plexStartPost(new Request('http://localhost/api/auth/plex/start', { method: 'POST' }));
       for (let i = 0; i < 51; i++) {
         await makeLoginAttempt();
       }
