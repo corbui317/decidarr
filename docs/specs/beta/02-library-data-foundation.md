@@ -12,9 +12,7 @@
 |------------|-----|-----------|
 | List Plex libraries | `GET /api/library/sections` | `PlexService.getLibrarySections()` |
 | Get/refresh cached items | `GET /api/library/[id]/items?forceRefresh=` | Mongo `LibraryCache`; Plex fetch + optional TMDb enrichment |
-| Genres in selected libraries | `GET /api/library/genres?libraryIds=` | Aggregated from cache |
-| Year range | `GET /api/library/years?libraryIds=` | Min/max from cache |
-| Filter options | `GET /api/library/filter-options?libraryIds=` | Content ratings, rating availability, studios |
+| Filter options | `GET /api/library/filter-options?libraryIds=` | Genres, year range, content ratings, rating availability, studios |
 | Collections | `GET /api/library/collections?libraryIds=` | Plex collections API |
 | Static studio groups | `GET /api/library/studios` | Hard-coded streaming/anime/traditional lists |
 
@@ -63,9 +61,7 @@ Index: `{ userId: 1, libraryId: 1 }` unique.
 |--------|------|------|---------|
 | GET | `/api/library/sections` | Session | Accessible Plex movie/show libraries |
 | GET | `/api/library/[id]/items?forceRefresh=true\|false` | Session | Cached items; refresh contacts Plex (+ TMDb) |
-| GET | `/api/library/genres?libraryIds=a,b` | Session | Distinct genres from selected caches |
-| GET | `/api/library/years?libraryIds=a,b` | Session | `{ min, max }` year range |
-| GET | `/api/library/filter-options?libraryIds=a,b` | Session | Content ratings, `hasRatings`, `ratingRange`, studios |
+| GET | `/api/library/filter-options?libraryIds=a,b` | Session | `genres`, `yearRange`, content ratings, `hasRatings`, `ratingRange`, studios |
 | GET | `/api/library/collections?libraryIds=a,b` | Session | Plex collections for sections |
 | GET | `/api/library/studios` | Session | `{ streaming, anime, traditional }` static groups |
 

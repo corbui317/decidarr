@@ -25,8 +25,6 @@ import { chunkedStorage } from '@/lib/library/chunked-storage';
 import type { IUser } from '@/lib/models/User';
 
 import { GET as itemsGet } from '@/app/api/library/[id]/items/route';
-import { GET as genresGet } from '@/app/api/library/genres/route';
-import { GET as yearsGet } from '@/app/api/library/years/route';
 import { GET as filterOptionsGet } from '@/app/api/library/filter-options/route';
 import { POST as poolCountPost } from '@/app/api/selection/pool-count/route';
 import { POST as randomPost } from '@/app/api/selection/random/route';
@@ -138,12 +136,9 @@ describe('Library visibility follows each user\'s own Plex view', () => {
 
     expect(titles((await loadItems()).items)).toEqual(titles(FRIEND_VIEW));
 
-    const { genres } = await getJson(genresGet, '/api/library/genres');
-    expect(genres).toEqual(['Action', 'Adventure', 'Drama', 'Sci-Fi']);
-
-    expect(await getJson(yearsGet, '/api/library/years')).toEqual({ min: 1985, max: 2015 });
-
     const options = await getJson(filterOptionsGet, '/api/library/filter-options');
+    expect(options.genres).toEqual(['Action', 'Adventure', 'Drama', 'Sci-Fi']);
+    expect(options.yearRange).toEqual({ min: 1985, max: 2015 });
     expect(options.contentRatings).toEqual(['PG', 'PG-13']);
     expect(options.studios).toEqual(['Indie Studio', 'Universal Pictures', 'Warner Bros']);
     expect(options.ratingRange).toEqual({ min: 7, max: 9 });
@@ -276,9 +271,9 @@ describe('A restriction the Admin tightens in Plex reaches the Friend within the
     advance(VISIBILITY_BOUND_MS + 1);
 
     expect(titles((await loadItems()).items)).toEqual(titles(TIGHTENED_VIEW));
-    expect((await getJson(genresGet, '/api/library/genres')).genres).toEqual(['Adventure']);
-    expect(await getJson(yearsGet, '/api/library/years')).toEqual({ min: 1985, max: 1985 });
     const options = await getJson(filterOptionsGet, '/api/library/filter-options');
+    expect(options.genres).toEqual(['Adventure']);
+    expect(options.yearRange).toEqual({ min: 1985, max: 1985 });
     expect(options.contentRatings).toEqual(['PG']);
     expect(options.studios).toEqual(['Universal Pictures']);
     expect(await poolCount()).toMatchObject({ totalItems: 1, matchingItems: 1 });
@@ -300,7 +295,7 @@ describe('A restriction the Admin tightens in Plex reaches the Friend within the
     expect(listingsFor(FRIEND_SERVER_TOKEN)).toBe(afterFirstSync);
 
     advance(2_000);
-    await Promise.all([poolCount(), poolCount(), loadItems(), getJson(genresGet, '/api/library/genres')]);
+    await Promise.all([poolCount(), poolCount(), loadItems(), getJson(filterOptionsGet, '/api/library/filter-options')]);
     expect(listingsFor(FRIEND_SERVER_TOKEN)).toBe(afterFirstSync + 1);
   });
 
@@ -428,9 +423,10 @@ describe('A restriction the Admin tightens in Plex reaches the Friend within the
     await signInAs(friend);
     await loadItems();
 
-    // Everything expires; the TTL monitor deletes the chunks first and the headers later.
-    advance(24 * 60 * 60 * 1000 + 1);
+    // Everything expires, shared metadata last; the TTL monitor deletes the chunks first and the headers later.
+    advance(31 * 24 * 60 * 60 * 1000);
     await LibraryChunk.deleteMany({});
+    await signInAs(friend);
 
     // The Friend's sync reads the expired library and the Admin's expired set.
     expect(titles((await loadItems()).items)).toEqual(titles(FRIEND_VIEW));
@@ -447,7 +443,6 @@ describe('A restriction the Admin tightens in Plex reaches the Friend within the
 
     const responses = await Promise.all([
       itemsGet(new NextRequest('http://localhost/api/library/lib-1/items') as never, { params: Promise.resolve({ id: 'lib-1' }) }),
-      get(genresGet, '/api/library/genres'),
       get(filterOptionsGet, '/api/library/filter-options'),
       poolCountPost(createJsonRequest('http://localhost/api/selection/pool-count', 'POST', selection) as never),
       randomPost(createJsonRequest('http://localhost/api/selection/random', 'POST', selection) as never),

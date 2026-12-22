@@ -31,8 +31,6 @@ import type { AdminUsersListResponse, AdminUserApprovalResponse } from './admin'
 import type {
   LibrarySectionsResponse,
   LibraryItemsResponse,
-  LibraryGenresResponse,
-  LibraryYearsResponse,
   LibraryStudiosResponse,
   LibraryFilterOptionsResponse,
   LibraryCollectionsResponse,
@@ -324,10 +322,6 @@ export function createApiClient(transport: Transport) {
       getSections: () => transport.request<LibrarySectionsResponse>('/library/sections'),
       getItems: (id: string, forceRefresh = false) =>
         transport.request<LibraryItemsResponse>(`/library/${id}/items?forceRefresh=${forceRefresh}`),
-      getGenres: (libraryIds: string[]) =>
-        transport.request<LibraryGenresResponse>(`/library/genres?libraryIds=${libraryIds.join(',')}`),
-      getYears: (libraryIds: string[]) =>
-        transport.request<LibraryYearsResponse>(`/library/years?libraryIds=${libraryIds.join(',')}`),
       getStudios: () => transport.request<LibraryStudiosResponse>('/library/studios'),
       getFilterOptions: (libraryIds: string[]) =>
         transport.request<LibraryFilterOptionsResponse>(
