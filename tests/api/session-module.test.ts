@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { clearDatabase } from '../helpers/mongo';
 import { seedConfiguredSettings, seedTestUser, authenticateTestSession, clearTestCookies } from '../helpers/auth';
 import { getTestCookie } from '../helpers/cookies';
@@ -13,6 +13,7 @@ import {
   refreshWebSession,
   resolveSession,
 } from '@/lib/request/session';
+import { POST as mobileLogout } from '@/app/api/mobile/auth/logout/route';
 import { User } from '@/lib/models/User';
 import { MobileRefreshToken } from '@/lib/models/MobileRefreshToken';
 
@@ -110,20 +111,40 @@ describe('Session module', () => {
     expect(await unrevoked()).toBe(0);
   });
 
-  it('a mobile refresh racing with ending every Session leaves no usable token', async () => {
+  it('a mobile refresh arriving while every Session is being ended gets no token', async () => {
     const user = await seedTestUser({ isAdmin: false });
     const mobile = await issueMobileSession(user, 'phone');
+    let during: unknown;
+    const distinct = MobileRefreshToken.distinct.bind(MobileRefreshToken);
+    // The first thing revoking does is read the token families: rotate at exactly that moment.
+    vi.spyOn(MobileRefreshToken, 'distinct').mockImplementationOnce((async (field: string, filter: object) => {
+      during = await refreshMobileSession(mobile.refreshToken, 'phone').catch((error) => error);
+      return distinct(field, filter);
+    }) as never);
 
     user.isApproved = false;
-    const [refresh] = await Promise.allSettled([
-      refreshMobileSession(mobile.refreshToken, 'phone'),
-      endAllSessions(user),
-    ]);
+    await endAllSessions(user);
 
-    if (refresh.status === 'fulfilled') {
-      await expect(refreshMobileSession(refresh.value.refreshToken, 'phone')).rejects.toMatchObject({
-        code: 'UNAUTHORIZED',
-      });
-    }
+    expect(during).toMatchObject({ code: 'UNAUTHORIZED' });
+    // Approving the Friend again must not bring the old refresh token back.
+    await User.updateOne({ _id: user._id }, { isApproved: true });
+    await expect(refreshMobileSession(mobile.refreshToken, 'phone')).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+  });
+
+  it('the mobile logout route ends the device Session when the Plex token no longer works', async () => {
+    const user = await seedTestUser();
+    const { accessToken } = await issueMobileSession(user, 'phone');
+    await User.updateOne({ _id: user._id }, { $unset: { plexServerToken: 1 } });
+
+    const response = await mobileLogout(
+      new Request('http://localhost/api/mobile/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({}),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(await unrevoked()).toBe(0);
   });
 });

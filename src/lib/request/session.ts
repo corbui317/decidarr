@@ -255,11 +255,18 @@ export async function endSession(identity: SessionIdentity | null): Promise<void
 
 /**
  * Ends one device's mobile Session: the given refresh token, or, without one, every token of the
- * device the bearer belongs to. Returns that device's id when the bearer names one.
+ * device the bearer belongs to. A given refresh token is revoked first and needs no lookup, so
+ * nothing about the bearer can keep it alive. Returns the bearer's device id when it names one.
  */
 export async function endMobileSession(request: Request, refreshToken?: string): Promise<string | undefined> {
-  const identity = extractBearerToken(request) ? await identifySession(request) : null;
-  await revokeRefreshToken(refreshToken, identity?.userId, identity?.deviceId);
+  const bearer = extractBearerToken(request);
+  if (refreshToken) {
+    await revokeRefreshToken(refreshToken);
+    // Only for the log line, so an invalid bearer is not a failed sign-out.
+    return bearer ? (await verifyAccessToken(bearer).catch(() => undefined))?.deviceId : undefined;
+  }
+  const identity = bearer ? await identifySession(request) : null;
+  await revokeRefreshToken(undefined, identity?.userId, identity?.deviceId);
   return identity?.deviceId;
 }
 
