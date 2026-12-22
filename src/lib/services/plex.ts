@@ -32,7 +32,8 @@ function extractTmdbIdFromGuidString(guid: string): string | undefined {
   const queryMatch = guid.match(/(?:themoviedb|tmdb):\/\/(?:movie|show|tv)\?[^#]*\bid=(\d+)/i);
   if (queryMatch) return queryMatch[1];
 
-  return undefined;
+  // The short form Plex lists in `Guid`, and the legacy TMDb agent's: tmdb://603, ...themoviedb://603?lang=en
+  return guid.match(/(?:themoviedb|tmdb):\/\/(\d+)(?=$|[?/])/i)?.[1];
 }
 
 export function parseTmdbIdFromPlexGuid(guid: unknown): string | undefined {
@@ -203,7 +204,8 @@ export class PlexService {
     const server = await this.client();
 
     logger.debug('Fetching library items', { sectionId });
-    const response = await server.request(`/library/sections/${sectionId}/all`);
+    // Plex lists external ids (tmdb://...) only when asked.
+    const response = await server.request(`/library/sections/${sectionId}/all`, { query: { includeGuids: 1 } });
 
     if (!response.ok) {
       logger.warn('Failed to get library items', { sectionId, status: response.status });

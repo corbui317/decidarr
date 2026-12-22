@@ -24,8 +24,6 @@ vi.mock('@/lib/services/plex', () => ({
 
 import { GET as collectionsGet } from '@/app/api/library/collections/route';
 import { GET as filterOptionsGet } from '@/app/api/library/filter-options/route';
-import { GET as genresGet } from '@/app/api/library/genres/route';
-import { GET as yearsGet } from '@/app/api/library/years/route';
 import { GET as libraryItemsGet } from '@/app/api/library/[id]/items/route';
 import { POST as poolCountPost } from '@/app/api/selection/pool-count/route';
 import { GET as preferencesGet } from '@/app/api/users/me/preferences/route';
@@ -59,18 +57,6 @@ describe('Batch #21 route auth and validation', () => {
     it('GET /api/library/filter-options', async () => {
       await seedConfiguredSettings();
       const res = await filterOptionsGet(new NextRequest('http://localhost/api/library/filter-options'));
-      expect(res.status).toBe(401);
-    });
-
-    it('GET /api/library/genres', async () => {
-      await seedConfiguredSettings();
-      const res = await genresGet(new NextRequest('http://localhost/api/library/genres'));
-      expect(res.status).toBe(401);
-    });
-
-    it('GET /api/library/years', async () => {
-      await seedConfiguredSettings();
-      const res = await yearsGet(new NextRequest('http://localhost/api/library/years'));
       expect(res.status).toBe(401);
     });
 

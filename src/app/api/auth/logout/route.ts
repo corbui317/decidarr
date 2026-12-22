@@ -2,7 +2,8 @@ import type { Types } from 'mongoose';
 import { messageResponseSchema } from '@decidarr/api-contracts';
 import { route, assertSameOrigin } from '@/lib/request/route';
 import { clearSessionCookie } from '@/lib/request/session';
-import { invalidateAccessibleLibraryCache, readCookieSession } from '@/lib/auth';
+import { readCookieSession } from '@/lib/auth';
+import { forgetLibraryAccess } from '@/lib/library/store';
 import { extractBearerToken } from '@/lib/mobile-auth/context';
 import { verifyAccessToken } from '@/lib/mobile-auth/tokens';
 import { SessionError } from '@/lib/auth-errors';
@@ -56,7 +57,7 @@ export const DELETE = route({ access: 'public', response: messageResponseSchema 
       assertSameOrigin(request);
     }
 
-    invalidateAccessibleLibraryCache(String(identity.userId));
+    forgetLibraryAccess(String(identity.userId));
     // Bumping the session version is what actually ends the session: it makes every
     // outstanding token for this user, including the cookie this very request carried,
     // fail its next verification. Clearing the cookie alone only stops this browser from

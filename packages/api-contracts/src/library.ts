@@ -37,12 +37,6 @@ export const libraryItemsResponseSchema = z.object({
 });
 export type LibraryItemsResponse = z.infer<typeof libraryItemsResponseSchema>;
 
-export const libraryGenresResponseSchema = z.object({ genres: z.array(z.string()) });
-export type LibraryGenresResponse = z.infer<typeof libraryGenresResponseSchema>;
-
-export const libraryYearsResponseSchema = z.object({ min: z.number(), max: z.number() });
-export type LibraryYearsResponse = z.infer<typeof libraryYearsResponseSchema>;
-
 export const libraryStudiosResponseSchema = z.object({
   studios: z.object({
     streaming: z.array(z.string()),
@@ -52,7 +46,10 @@ export const libraryStudiosResponseSchema = z.object({
 });
 export type LibraryStudiosResponse = z.infer<typeof libraryStudiosResponseSchema>;
 
+/** Every facet of the selected libraries, in one reply. */
 export const libraryFilterOptionsResponseSchema = z.object({
+  genres: z.array(z.string()),
+  yearRange: z.object({ min: z.number(), max: z.number() }),
   contentRatings: z.array(z.string()),
   hasRatings: z.boolean(),
   ratingRange: z.object({ min: z.number(), max: z.number() }),
