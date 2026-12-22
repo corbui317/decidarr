@@ -9,7 +9,8 @@ import { MobileAuthCode } from '@/lib/models/MobileAuthCode';
 import { signIn, toAuthUser } from '@/lib/sign-in';
 import { SIGN_IN_ERRORS } from '@/lib/auth-errors';
 import { plexFailureReply } from '@/lib/routes/plex-failure-reply';
-import { issueTokenPair, redactToken } from '@/lib/mobile-auth/tokens';
+import { redactToken } from '@/lib/mobile-auth/tokens';
+import { issueMobileSession } from '@/lib/request/session';
 import { pollAuthPin } from '@/lib/services/plex-oauth';
 import { isRateLimited } from '@/lib/security/rate-limit';
 import { backfillSyncRevisions } from '@/lib/sync/service';
@@ -94,7 +95,7 @@ export const POST = route(
 
         await backfillSyncRevisions(user._id);
 
-        const tokens = await issueTokenPair(user, deviceId, authCode.deviceName);
+        const tokens = await issueMobileSession(user, deviceId, authCode.deviceName);
         // The Plex token now lives (encrypted) on the user; the one-time code no longer needs
         // it. exchangedAt was already set by the claim above.
         await MobileAuthCode.updateOne(
