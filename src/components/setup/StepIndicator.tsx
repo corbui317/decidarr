@@ -18,10 +18,10 @@ export default function StepIndicator({ currentStep }: StepIndicatorProps) {
                   ? 'bg-decidarr-primary'
                   : STEPS.indexOf(currentStep) > i
                   ? 'bg-decidarr-primary/50'
-                  : 'bg-gray-600'
+                  : 'bg-decidarr-border'
               }`}
             />
-            {i < STEPS.length - 1 && <div className="w-8 h-0.5 bg-gray-600" />}
+            {i < STEPS.length - 1 && <div className="w-8 h-0.5 bg-decidarr-border" />}
           </div>
         ))}
       </div>

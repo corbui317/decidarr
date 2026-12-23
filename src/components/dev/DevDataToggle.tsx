@@ -75,7 +75,7 @@ export default function DevDataToggle() {
       style={{
         position: 'fixed',
         left: '50%',
-        bottom: 12,
+        bottom: 'var(--dev-toggle-bottom, 12px)',
         transform: 'translateX(-50%)',
         zIndex: 2147483647,
         fontFamily: 'system-ui, -apple-system, sans-serif',

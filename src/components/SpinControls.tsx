@@ -1,6 +1,7 @@
 'use client';
 
 import { motion, useReducedMotion } from 'framer-motion';
+import { EASE_OUT } from '@/lib/motion';
 import LoadingSpinner from './LoadingSpinner';
 import { formatNumber, pluralNoun } from '@/lib/format';
 
@@ -28,64 +29,50 @@ export default function SpinControls({
   };
 
   return (
-    <div className="flex flex-col items-center">
+    <div className="flex w-full flex-col-reverse items-center lg:w-auto lg:flex-col">
       {loading ? (
-        <div className="flex flex-col items-center justify-center min-h-[280px] gap-4">
+        <div className="flex h-16 items-center justify-center gap-4 lg:h-52 lg:flex-col">
           <LoadingSpinner size="lg" />
-          <p className="text-gray-400 animate-pulse">Finding your pick...</p>
+          <p className="text-decidarr-text-muted">Finding your pick...</p>
         </div>
       ) : (
         <motion.button
           onClick={handleClick}
           disabled={disabled}
-          whileHover={!disabled && !reduceMotion ? { scale: 1.05 } : {}}
-          whileTap={!disabled && !reduceMotion ? { scale: 0.95 } : {}}
+          whileHover={!disabled && !reduceMotion ? { scale: 1.02 } : {}}
+          whileTap={!disabled && !reduceMotion ? { scale: 0.97 } : {}}
+          transition={{ duration: 0.16, ease: EASE_OUT }}
           aria-label="Spin for a random pick"
-          className={`relative overflow-hidden rounded-full touch-target
-                    ${disabled ? 'bg-gray-700 cursor-not-allowed' : 'bg-gradient-to-r from-decidarr-primary to-decidarr-accent cursor-pointer'}`}
+          className="spin-button touch-target font-display"
         >
-          <div
-            className={`px-10 sm:px-12 py-3 sm:py-4 font-bold text-lg sm:text-xl
-                        ${disabled ? 'text-gray-500' : 'text-decidarr-dark'}`}
-          >
-            SPIN!
-          </div>
-          {!disabled && (
-            <div
-              className="absolute inset-0 bg-gradient-to-r from-transparent
-                          via-white/30 to-transparent -translate-x-full
-                          animate-[shimmer_2s_infinite] motion-reduce:animate-none"
-            />
-          )}
+          SPIN
         </motion.button>
       )}
 
-      {/* One reserved hint slot (two lines): the label under SPIN changes as the pool count
-          arrives, and the button must not move when it does. */}
-      {!loading && (
-        <div className="mt-4 min-h-10 text-sm text-center">
-          {disabled ? (
-            <p className="text-gray-500">
-              {disabledReason === 'empty_pool'
-                ? 'No items match your current filters'
-                : disabledReason === 'empty_library'
-                  ? 'The selected library has no titles'
-                  : disabledReason === 'loading'
-                    ? 'Loading...'
-                    : 'Select at least one library to spin'}
+      {/* One reserved hint slot: the label by SPIN changes as the pool count arrives, and the
+          button must not move when it does. */}
+      <div className="mb-2 min-h-5 text-center text-sm text-decidarr-text-muted lg:mb-0 lg:mt-6 lg:min-h-10 lg:text-base">
+        {loading ? null : disabled ? (
+          <p>
+            {disabledReason === 'empty_pool'
+              ? 'No items match your current filters'
+              : disabledReason === 'empty_library'
+                ? 'The selected library has no titles'
+                : disabledReason === 'loading'
+                  ? 'Loading...'
+                  : 'Select at least one library to spin'}
+          </p>
+        ) : (
+          poolCount !== null &&
+          poolCount !== undefined &&
+          poolCount > 0 && (
+            <p>
+              <span className="font-bold tabular-nums text-decidarr-text">{formatNumber(poolCount)}</span>{' '}
+              {pluralNoun(poolCount, 'item')} in pool
             </p>
-          ) : (
-            poolCount !== null &&
-            poolCount !== undefined &&
-            poolCount > 0 && (
-              <p className="text-gray-400">
-                <span className="text-decidarr-primary font-bold">{formatNumber(poolCount)}</span>{' '}
-                {pluralNoun(poolCount, 'item')} in pool
-              </p>
-            )
-          )}
-        </div>
-      )}
+          )
+        )}
+      </div>
     </div>
   );
 }

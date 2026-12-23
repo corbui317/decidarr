@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { settingsApi, SettingsResponse } from '@/lib/api';
-import { inputClass, inputStyle, labelClass } from '../shared';
+import { inputClass, labelClass } from '../shared';
 
 interface TmdbIntegrationProps {
   settings: SettingsResponse | null;
@@ -93,7 +93,6 @@ export default function TmdbIntegration({
           }}
           placeholder="Enter new TMDB API key"
           className={inputClass}
-          style={inputStyle}
         />
         <p className="text-decidarr-text-muted text-xs mt-2">
           Get a free API key from{' '}
@@ -109,13 +108,13 @@ export default function TmdbIntegration({
       </div>
 
       {tmdbValid === true && (
-        <div role="status" className="bg-green-500/10 border border-green-500/50 rounded-lg p-3">
-          <p className="text-green-400 text-sm">TMDB API key is valid</p>
+        <div role="status" className="bg-decidarr-success/10 border border-decidarr-success/40 rounded-lg p-3">
+          <p className="text-decidarr-success text-sm">TMDB API key is valid</p>
         </div>
       )}
       {tmdbValid === false && (
-        <div role="status" className="bg-red-500/10 border border-red-500/50 rounded-lg p-3">
-          <p className="text-red-400 text-sm">TMDB API key is invalid</p>
+        <div role="status" className="bg-decidarr-error/10 border border-decidarr-error/40 rounded-lg p-3">
+          <p className="text-decidarr-error text-sm">TMDB API key is invalid</p>
         </div>
       )}
 
@@ -124,7 +123,7 @@ export default function TmdbIntegration({
           type="button"
           onClick={handleTestTmdb}
           disabled={saving || !tmdbApiKey.trim()}
-          className="flex-1 bg-decidarr-surface text-decidarr-text font-medium py-2 px-4 min-h-[44px] rounded-lg border border-decidarr-border hover:border-decidarr-primary transition-colors disabled:opacity-50"
+          className="btn btn-secondary flex-1"
         >
           {saving ? 'Testing...' : 'Test API Key'}
         </button>
@@ -132,7 +131,7 @@ export default function TmdbIntegration({
           type="button"
           onClick={handleSaveTmdb}
           disabled={saving || !tmdbApiKey.trim()}
-          className="flex-1 bg-decidarr-primary text-black font-medium py-2 px-4 min-h-[44px] rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
+          className="btn btn-primary flex-1"
         >
           {saving ? 'Saving...' : 'Save'}
         </button>

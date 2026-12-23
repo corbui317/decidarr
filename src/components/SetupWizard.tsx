@@ -89,9 +89,9 @@ export default function SetupWizard({ onComplete, setupSecretRequired }: SetupWi
   };
 
   return (
-    <div className="min-h-dvh bg-decidarr-dark flex items-center justify-center px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+    <div className="min-h-dvh stage flex items-center justify-center px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
       {/* Fixed minimum height (the tallest step) so the centered card does not hop between steps. */}
-      <div className="max-w-md w-full min-h-[33rem] flex flex-col justify-center bg-decidarr-secondary rounded-xl shadow-2xl p-8">
+      <div className="max-w-md w-full min-h-[33rem] flex flex-col justify-center bg-decidarr-secondary rounded-2xl border border-decidarr-border shadow-2xl p-6 sm:p-8">
         <StepIndicator currentStep={step} />
 
         {step === 'welcome' && (

@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { EASE_OUT } from '@/lib/motion';
 import { libraryApi, selectionApi, PlexCollection } from '@/lib/api';
 import { Filters, DataStats, LibraryFilterOptionsResponse } from '@decidarr/api-contracts';
@@ -232,24 +233,24 @@ export default function FilterPanel({
   const showGenreFilter = genres.length > 0 && dataAvailability.genres >= MIN_DATA_THRESHOLD;
 
   return (
-    <div className="bg-decidarr-secondary rounded-xl overflow-hidden">
+    <div className="bg-decidarr-secondary rounded-2xl overflow-hidden">
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-expanded={isOpen}
         aria-controls="filter-panel-content"
-        className="touch-target w-full flex items-center justify-between p-4 hover:bg-white/5 transition"
+        className="touch-target w-full flex items-center justify-between p-4 hover:bg-decidarr-text/5 transition"
       >
         <div className="flex items-center gap-2">
-          <span className="text-lg">🎯</span>
-          <span className="font-semibold text-white">Filters</span>
+          <SlidersHorizontal className="h-5 w-5 text-decidarr-text-muted" aria-hidden="true" />
+          <span className="font-semibold text-decidarr-text">Filters</span>
           {activeFilterCount > 0 && (
-            <span className="px-2 py-0.5 bg-decidarr-primary text-decidarr-dark text-xs rounded-full font-medium">
+            <span className="px-2 py-0.5 bg-decidarr-primary text-decidarr-on-primary text-xs rounded-full font-medium">
               {activeFilterCount}
             </span>
           )}
         </div>
-        <span className={`transition-transform duration-200 ease-out-strong ${isOpen ? 'rotate-180' : ''}`}>▼</span>
+        <ChevronDown className={`h-5 w-5 text-decidarr-text-muted transition-transform duration-200 ease-out-strong ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
 
       <AnimatePresence initial={false}>
@@ -262,11 +263,11 @@ export default function FilterPanel({
             transition={{ duration: 0.2, ease: EASE_OUT }}
             className="overflow-hidden"
           >
-        <div className="p-4 pt-0 space-y-4">
+        <div className="p-4 pt-1 space-y-4">
           {overseerrWarning && (
             <div
               role="status"
-              className="p-3 rounded-lg bg-amber-900/30 border border-amber-700/50 text-amber-200 text-sm"
+              className="p-3 rounded-lg bg-decidarr-warning/10 border border-decidarr-warning/40 text-decidarr-warning text-sm"
             >
               {overseerrWarning}
             </div>
@@ -351,7 +352,7 @@ export default function FilterPanel({
           {activeFilterCount > 0 && (
             <button
               onClick={clearFilters}
-              className="w-full py-2 text-gray-400 hover:text-white transition text-sm"
+              className="btn btn-ghost w-full text-sm"
             >
               Clear all filters
             </button>

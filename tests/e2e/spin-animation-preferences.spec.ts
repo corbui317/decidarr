@@ -33,6 +33,8 @@ async function expectSpinToPlay(page: Page, style: string) {
   await expect(animation(page)).toHaveAttribute('data-animation', style);
   await page.getByRole('button', { name: 'Skip (Esc)' }).click();
   await backToMachine(page);
+  // The machine fades out; the next spin's check must not see this one.
+  await expect(animation(page)).toHaveCount(0);
 }
 
 /** Spins and returns how long the Plinko animation stayed on screen, timed in the browser. */

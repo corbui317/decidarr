@@ -37,9 +37,9 @@ export function RouletteAnimation({ result, progress }: RouletteAnimationProps) 
   return (
     <div className="flex flex-col items-center" data-animation="roulette">
       <div className="relative w-72 h-72 mb-16">
-        <div className="absolute -top-2 left-1/2 -translate-x-1/2 z-10 text-2xl">▼</div>
+        <div className="absolute -top-2 left-1/2 -translate-x-1/2 z-10 border-x-[11px] border-t-[18px] border-x-transparent border-t-decidarr-text" />
         <motion.div
-          className="w-full h-full rounded-full border-4 border-yellow-500 shadow-2xl overflow-hidden"
+          className="w-full h-full rounded-full border-4 border-decidarr-primary shadow-2xl overflow-hidden"
           style={{ rotate: rotation }}
         >
           <svg viewBox="0 0 200 200" className="w-full h-full">
@@ -57,7 +57,7 @@ export function RouletteAnimation({ result, progress }: RouletteAnimationProps) 
                   <path
                     d={`M 100 100 L ${x1} ${y1} A 95 95 0 ${largeArc} 1 ${x2} ${y2} Z`}
                     fill={color}
-                    stroke={pocket.isWinner && stopped ? '#fbbf24' : '#333'}
+                    stroke={pocket.isWinner && stopped ? 'var(--decidarr-primary)' : '#333'}
                     strokeWidth={pocket.isWinner && stopped ? 3 : 1}
                   />
                   {pocket.poster ? (
@@ -74,7 +74,7 @@ export function RouletteAnimation({ result, progress }: RouletteAnimationProps) 
                 </g>
               );
             })}
-            <circle cx="100" cy="100" r="18" fill="#1f2937" stroke="#fbbf24" strokeWidth="2" />
+            <circle cx="100" cy="100" r="18" fill="var(--decidarr-surface)" stroke="var(--decidarr-primary)" strokeWidth="2" />
           </svg>
         </motion.div>
         {stopped && (

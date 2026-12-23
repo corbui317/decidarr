@@ -49,21 +49,21 @@ export function SlotsAnimation({ speed, progress }: SlotsAnimationProps) {
       <div className="relative">
         <div
           className="absolute -top-4 left-1/2 -translate-x-1/2 bg-decidarr-primary
-                      px-6 py-1 rounded-t-lg text-decidarr-dark font-bold text-sm"
+                      px-6 py-1 rounded-t-lg text-decidarr-on-primary font-display font-bold text-sm"
         >
           DECIDARR
         </div>
         <div
-          className="bg-gradient-to-b from-gray-800 to-gray-900 rounded-2xl p-6
+          className="bg-decidarr-surface rounded-2xl p-4 sm:p-6
                       border-4 border-decidarr-primary shadow-2xl"
         >
-          <div className="flex gap-2 bg-black rounded-xl p-4 mb-4">
+          <div className="flex gap-2 bg-decidarr-dark rounded-xl p-3 sm:p-4 mb-4">
             {displayIcons.map((icon, index) => (
               <div
                 key={index}
-                className={`w-20 h-24 bg-gradient-to-b from-gray-100 to-gray-300
+                className={`w-20 h-24 bg-gradient-to-b from-[#fffaf0] to-[#d9cfbd]
                           rounded-lg flex items-center justify-center text-5xl
-                          shadow-inner border-2 border-gray-400
+                          shadow-inner border-2 border-[#b8ac96]
                           ${spinning ? 'animate-pulse' : ''}`}
               >
                 <motion.span
@@ -86,7 +86,7 @@ export function SlotsAnimation({ speed, progress }: SlotsAnimationProps) {
                     ? i % 2 === 0
                       ? 'bg-decidarr-primary animate-pulse'
                       : 'bg-decidarr-accent animate-pulse'
-                    : 'bg-gray-600'
+                    : 'bg-decidarr-border'
                 }`}
                 style={{ animationDelay: `${i * 100}ms` }}
               />

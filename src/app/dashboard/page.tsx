@@ -160,6 +160,12 @@ export default function Dashboard() {
     if (preferences) setTvSelectionMode(preferences.tvSelectionMode ?? 'show');
   }, [preferences]);
 
+  // The machine and the pick start at the top of the page, whatever the setup was scrolled to.
+  const onStage = phase === 'animating' || (phase === 'result' && result !== null);
+  useEffect(() => {
+    if (onStage) window.scrollTo({ top: 0 });
+  }, [onStage]);
+
   const spinDisabled =
     selectedLibraries.length === 0 || loadingPoolCount || poolCount === 0;
 
@@ -178,14 +184,14 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="min-h-dvh bg-decidarr-dark">
+    <div className="min-h-dvh stage lg:bg-none">
       <Header />
-      <div className="min-h-dvh pb-[calc(2rem+env(safe-area-inset-bottom,0px))]">
+      <div className="min-h-dvh pb-[calc(9rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
         <div className="max-w-7xl mx-auto px-4 py-4 sm:py-6">
-          {/* DOM order is the mobile order: setup, then the spin area, then history. On a phone the
-              spin area sits right under the filters, so the history list growing never pushes it. */}
+          {/* On a phone the actions live in a bar at the bottom (.dock), and setup steps aside while
+              the machine runs and the pick is shown. It is hidden, not unmounted, so it keeps its state. */}
           <div className="grid grid-cols-1 lg:grid-cols-3 lg:grid-rows-[auto_1fr] gap-x-6 gap-y-4">
-            <div className="lg:col-start-1 lg:row-start-1 space-y-4">
+            <div className={`lg:col-start-1 lg:row-start-1 space-y-4 ${onStage ? 'hidden lg:block' : ''}`}>
               <LibrarySelector
                 selectedLibraries={selectedLibraries}
                 onSelect={setSelectedLibraries}
@@ -207,31 +213,21 @@ export default function Dashboard() {
             </div>
 
             {/* relative: popLayout takes the leaving view out of the flow, positioned against this box. */}
-            <div className="relative mt-2 lg:mt-0 lg:col-start-2 lg:col-span-2 lg:row-start-1 lg:row-span-2">
+            <div className="relative lg:col-start-2 lg:col-span-2 lg:row-start-1 lg:row-span-2">
               {/* popLayout, not wait: the next view appears at once (Skip, Spin Again, Back to Machine)
                   and the leaving one fades out beside it instead of holding the new one back. */}
               <AnimatePresence mode="popLayout">
                 {phase === 'result' && result ? (
                   <motion.div
                     key="result"
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -20, pointerEvents: 'none', transition: { duration: 0.15 } }}
-                    className="space-y-6"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }}
+                    className="space-y-4 lg:space-y-6"
                   >
-                    <div className="text-center">
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ type: 'spring', duration: 0.5, bounce: 0.3 }}
-                        className="text-4xl mb-2"
-                      >
-                        🎉
-                      </motion.div>
-                      <h2 className="text-xl font-semibold text-white">
-                        Your fate has been decided!
-                      </h2>
-                    </div>
+                    <p role="status" className="text-center text-decidarr-text-muted">
+                      Your fate has been decided!
+                    </p>
 
                     <MovieCard
                       item={result.selection}
@@ -242,21 +238,16 @@ export default function Dashboard() {
                       playLinks={result.playLinks}
                     />
 
-                    <div className="flex flex-col sm:flex-row justify-center gap-3 sm:gap-4 w-full max-w-md sm:max-w-none mx-auto">
+                    <div className="dock flex justify-center gap-3">
                       <button
                         onClick={handleSpinAgain}
-                        className="touch-target px-6 py-3 bg-decidarr-primary text-decidarr-dark
-                               font-semibold rounded-lg hover:bg-decidarr-accent
-                               transition-colors flex items-center justify-center"
+                        className="btn btn-primary flex-1 !px-3 lg:flex-none lg:!px-5"
                       >
                         Spin Again
                       </button>
                       <button
                         onClick={resetResult}
-                        className="touch-target px-6 py-3 bg-decidarr-secondary text-white
-                               font-semibold rounded-lg hover:bg-white/10
-                               transition-colors border border-gray-700
-                               flex items-center justify-center"
+                        className="btn btn-secondary flex-1 !px-3 lg:flex-none lg:!px-5"
                       >
                         Back to Machine
                       </button>
@@ -264,11 +255,13 @@ export default function Dashboard() {
                   </motion.div>
                 ) : phase === 'animating' && pendingResult ? (
                   <motion.div
-                    key="animating"
+                    // One key per spin (each one is recorded once): a spin started while the last machine is
+                    // still fading out gets a fresh machine, not that finished one, which never completes.
+                    key={`animating-${historyRefreshKey}`}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }}
-                    className="flex flex-col items-center justify-center min-h-[min(500px,70dvh)]"
+                    className="flex flex-col items-center justify-center min-h-[70dvh] lg:min-h-[max(36rem,calc(100dvh-8rem))] lg:rounded-2xl lg:border lg:border-decidarr-border lg:stage"
                   >
                     <SpinAnimationPlayer
                       variant={activeVariant}
@@ -284,7 +277,7 @@ export default function Dashboard() {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }}
-                    className="flex flex-col items-center justify-center min-h-[min(500px,70dvh)]"
+                    className="dock flex flex-col items-center justify-center lg:min-h-[max(36rem,calc(100dvh-8rem))] lg:rounded-2xl lg:border lg:border-decidarr-border lg:stage"
                   >
                     <SpinControls
                       onSpin={handleSpin}
@@ -310,45 +303,33 @@ export default function Dashboard() {
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0 }}
-                          className="mt-6 bg-decidarr-error/20 border border-decidarr-error
-                                 rounded-lg p-4 max-w-md text-center"
+                          className="mt-3 lg:mt-6 bg-decidarr-error/10 border border-decidarr-error/40
+                                 rounded-[10px] p-4 max-w-md text-center"
                         >
                           <p className="text-decidarr-error">{error}</p>
                           {signInRequired && (
                             <button
                               onClick={logout}
-                              className="block mx-auto mt-3 px-4 py-2 bg-decidarr-primary text-decidarr-dark font-medium rounded-lg hover:opacity-90 transition-opacity"
+                              className="btn btn-primary block mx-auto mt-3"
                             >
                               Sign in again
                             </button>
                           )}
                           <button
                             onClick={() => setError(null)}
-                            className="mt-2 text-sm text-gray-400 hover:text-white"
+                            className="btn btn-ghost mt-2 text-sm"
                           >
                             Dismiss
                           </button>
                         </motion.div>
                       )}
                     </AnimatePresence>
-
-                    {/* Always present so the hint appearing does not re-center the SPIN button. */}
-                    <div className="mt-6 min-h-[3rem] max-w-md text-center text-gray-400">
-                      {selectedLibraries.length > 0 && phase === 'idle' && !error && poolCount !== 0 && (
-                        <p>
-                          {selectedLibraries.length}{' '}
-                          {selectedLibraries.length === 1 ? 'library' : 'libraries'} selected. Hit{' '}
-                          <span className="text-decidarr-primary font-semibold">SPIN</span> and let
-                          fate decide what you watch!
-                        </p>
-                      )}
-                    </div>
                   </motion.div>
                 )}
               </AnimatePresence>
             </div>
 
-            <div className="lg:col-start-1 lg:row-start-2 space-y-4">
+            <div className={`lg:col-start-1 lg:row-start-2 space-y-4 ${phase === 'animating' ? 'hidden lg:block' : ''}`}>
               <RecentSpins
                 refreshKey={historyRefreshKey}
                 onReapply={handleReapplyHistory}
@@ -357,10 +338,10 @@ export default function Dashboard() {
 
               {/* After Recent Spins: it first appears with the first spin result, and anything above it would be pushed down. */}
               {stats && (
-                <div className="bg-decidarr-secondary rounded-xl p-4">
-                  <h3 className="text-sm font-medium text-gray-400 mb-2">Pool Stats</h3>
-                  <p className="text-white">
-                    <span className="text-decidarr-primary font-bold">{formatNumber(stats.totalMatches)}</span>{' '}
+                <div className="card">
+                  <h3 className="font-semibold mb-2">Pool Stats</h3>
+                  <p className="text-sm text-decidarr-text-muted">
+                    <span className="font-bold text-decidarr-text">{formatNumber(stats.totalMatches)}</span>{' '}
                     matching {pluralNoun(stats.totalMatches, 'item')}
                   </p>
                 </div>

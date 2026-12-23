@@ -34,12 +34,10 @@ vi.mock('@/context/ThemeContext', () => ({
     dark: {
       label: 'Dark',
       description: 'Sleek dark interface',
-      colors: { bg: '#0f0f1a', primary: '#E5A00D', accent: '#cc7000', surface: '#1a1a2e' },
     },
     light: {
       label: 'Light',
       description: 'Clean light interface',
-      colors: { bg: '#f8f8fc', primary: '#d4820a', accent: '#b86a00', surface: '#ffffff' },
     },
   },
   AppTheme: {},

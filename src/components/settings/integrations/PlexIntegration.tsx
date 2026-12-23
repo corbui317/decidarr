@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { settingsApi, SettingsResponse, PlexTestResponse } from '@/lib/api';
-import { inputClass, inputStyle, labelClass } from '../shared';
+import { inputClass, labelClass } from '../shared';
 
 interface PlexIntegrationProps {
   settings: SettingsResponse | null;
@@ -80,8 +80,8 @@ export default function PlexIntegration({
       )}
 
       {plexValidation?.differentServer && (
-        <div role="status" className="bg-yellow-500/10 border border-yellow-500/50 rounded-lg p-3">
-          <p className="text-yellow-400 text-sm">
+        <div role="status" className="bg-decidarr-warning/10 border border-decidarr-warning/40 rounded-lg p-3">
+          <p className="text-decidarr-warning text-sm">
             This URL reaches a different Plex server. Saving it moves Decidarr there, and everyone else
             will need to sign in again.
           </p>
@@ -89,8 +89,8 @@ export default function PlexIntegration({
       )}
 
       {plexValidation?.valid && !plexValidation.differentServer && (
-        <div role="status" className="bg-green-500/10 border border-green-500/50 rounded-lg p-3">
-          <p className="text-green-400 text-sm">
+        <div role="status" className="bg-decidarr-success/10 border border-decidarr-success/40 rounded-lg p-3">
+          <p className="text-decidarr-success text-sm">
             Connected: {plexValidation.libraryCount ?? 0} {plexValidation.libraryCount === 1 ? 'library' : 'libraries'} found
           </p>
         </div>
@@ -108,7 +108,6 @@ export default function PlexIntegration({
           }}
           placeholder="http://192.168.1.100:32400"
           className={inputClass}
-          style={inputStyle}
         />
       </div>
 
@@ -117,7 +116,7 @@ export default function PlexIntegration({
           type="button"
           onClick={handleTestPlex}
           disabled={saving || !plexServerUrl.trim()}
-          className="flex-1 bg-decidarr-surface text-decidarr-text font-medium py-2 px-4 min-h-[44px] rounded-lg border border-decidarr-border hover:border-decidarr-primary transition-colors disabled:opacity-50"
+          className="btn btn-secondary flex-1"
         >
           {saving ? 'Testing...' : 'Test Connection'}
         </button>
@@ -125,7 +124,7 @@ export default function PlexIntegration({
           type="button"
           onClick={handleSavePlex}
           disabled={saving || !plexServerUrl.trim()}
-          className="flex-1 bg-decidarr-primary text-black font-medium py-2 px-4 min-h-[44px] rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
+          className="btn btn-primary flex-1"
         >
           {saving ? 'Saving...' : 'Save'}
         </button>

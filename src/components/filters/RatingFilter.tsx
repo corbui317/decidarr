@@ -1,3 +1,5 @@
+import { Award, Clapperboard, Gem, Popcorn, Star, Trophy, Tv, type LucideIcon } from 'lucide-react';
+
 interface RatingCategory {
   id: string;
   name: string;
@@ -14,17 +16,14 @@ interface RatingFilterProps {
   onUpdateRatingRange: (key: 'min' | 'max', value: string) => void;
 }
 
-function getRatingIcon(icon: string): string {
-  const icons: Record<string, string> = {
-    oscar: '🏆',
-    emmy: '📺',
-    camera: '🎬',
-    popcorn: '🍿',
-    masks: '💎',
-    star: '⭐',
-  };
-  return icons[icon] || '🏅';
-}
+const RATING_ICONS: Record<string, LucideIcon> = {
+  oscar: Trophy,
+  emmy: Tv,
+  camera: Clapperboard,
+  popcorn: Popcorn,
+  masks: Gem,
+  star: Star,
+};
 
 export default function RatingFilter({
   ratingCategories,
@@ -37,10 +36,10 @@ export default function RatingFilter({
 }: RatingFilterProps) {
   return (
     <div>
-      <label className="block text-sm font-medium text-gray-400 mb-2">
+      <label className="label">
         Score Rating
         {dataAvailability < 80 && (
-          <span className="ml-2 text-yellow-500 text-xs" title="Percentage of items with rating data">
+          <span className="ml-2 text-decidarr-warning text-xs" title="Percentage of items with rating data">
             ({dataAvailability}% have data)
           </span>
         )}
@@ -48,23 +47,22 @@ export default function RatingFilter({
 
       {/* Preset options */}
       {ratingCategories.length > 0 && (
-        <div className="grid grid-cols-1 gap-2 mb-3">
-          {ratingCategories.map((category) => (
-            <button
-              key={category.id}
-              type="button"
-              onClick={() => onToggleRatingFilter(category.id)}
-              aria-pressed={selectedRatingFilter === category.id}
-              className={`p-2 min-h-[44px] rounded-lg text-sm text-left transition flex items-center gap-2 ${
-                selectedRatingFilter === category.id
-                  ? 'bg-decidarr-primary/20 border-2 border-decidarr-primary'
-                  : 'bg-decidarr-dark border-2 border-transparent hover:border-gray-700'
-              }`}
-            >
-              <span>{getRatingIcon(category.icon)}</span>
-              <span className="text-white text-xs">{category.name}</span>
-            </button>
-          ))}
+        <div className="flex flex-wrap gap-2 mb-3">
+          {ratingCategories.map((category) => {
+            const Icon = RATING_ICONS[category.icon] ?? Award;
+            return (
+              <button
+                key={category.id}
+                type="button"
+                onClick={() => onToggleRatingFilter(category.id)}
+                aria-pressed={selectedRatingFilter === category.id}
+                className="chip hit-slop flex items-center gap-1.5"
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {category.name}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -81,10 +79,10 @@ export default function RatingFilter({
           placeholder={String(ratingRange.min)}
           value={selectedRatingRange?.min ?? ''}
           onChange={(e) => onUpdateRatingRange('min', e.target.value)}
-          className="w-20 px-3 py-2 bg-decidarr-dark border border-gray-700 rounded-lg
-                   text-white text-center focus:border-decidarr-primary outline-none text-base min-h-[44px]"
+          className="w-20 px-3 py-2 bg-decidarr-well border border-decidarr-border rounded-[10px]
+                   text-decidarr-text text-center text-base min-h-[44px]"
         />
-        <span className="text-gray-500 text-sm">to</span>
+        <span className="text-decidarr-text-muted text-sm">to</span>
         <label htmlFor="filter-rating-max" className="sr-only">Maximum score</label>
         <input
           id="filter-rating-max"
@@ -96,10 +94,10 @@ export default function RatingFilter({
           placeholder={String(ratingRange.max)}
           value={selectedRatingRange?.max ?? ''}
           onChange={(e) => onUpdateRatingRange('max', e.target.value)}
-          className="w-20 px-3 py-2 bg-decidarr-dark border border-gray-700 rounded-lg
-                   text-white text-center focus:border-decidarr-primary outline-none text-base min-h-[44px]"
+          className="w-20 px-3 py-2 bg-decidarr-well border border-decidarr-border rounded-[10px]
+                   text-decidarr-text text-center text-base min-h-[44px]"
         />
-        <span className="text-gray-500 text-xs">/ 10</span>
+        <span className="text-decidarr-text-muted text-xs">/ 10</span>
       </div>
     </div>
   );

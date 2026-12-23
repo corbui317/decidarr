@@ -1,3 +1,5 @@
+import Logo from '../Logo';
+
 interface WelcomeStepProps {
   onGetStarted: () => void;
 }
@@ -5,14 +7,15 @@ interface WelcomeStepProps {
 export default function WelcomeStep({ onGetStarted }: WelcomeStepProps) {
   return (
     <div className="text-center">
-      <h1 className="text-3xl font-bold text-decidarr-primary mb-4">Welcome to Decidarr</h1>
-      <p className="text-gray-300 mb-2">Your personal movie and TV show randomizer</p>
-      <p className="text-gray-400 text-sm mb-8">
+      <Logo className="mx-auto mb-5 h-16 w-16" />
+      <h1 className="font-display text-2xl sm:text-3xl font-extrabold mb-3">Welcome to Decidarr</h1>
+      <p className="text-decidarr-text mb-2">Your personal movie and TV show randomizer</p>
+      <p className="text-decidarr-text-muted text-sm mb-8">
         Sign in with Plex as the server owner to get started.
       </p>
       <button
         onClick={onGetStarted}
-        className="w-full bg-decidarr-primary text-black font-semibold py-3 px-6 rounded-lg hover:bg-decidarr-primary/90 transition-colors"
+        className="btn btn-primary w-full"
       >
         Get Started
       </button>

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { settingsApi } from '@/lib/api';
 import LoadingSpinner from '@/components/LoadingSpinner';
-import { inputClass, inputStyle, labelClass } from './shared';
+import { inputClass, labelClass } from './shared';
 import { useAuth } from '@/context/AuthContext';
 
 export default function GeneralTab() {
@@ -74,7 +74,7 @@ export default function GeneralTab() {
   if (!isAdmin) {
     return (
       <div id="tab-panel-general" role="tabpanel" className="p-4">
-        <div className="bg-red-500/10 border border-red-500/50 rounded-lg p-3 text-red-400 text-sm">
+        <div className="bg-decidarr-error/10 border border-decidarr-error/40 rounded-lg p-3 text-decidarr-error text-sm">
           Admin access required to view general settings
         </div>
       </div>
@@ -84,12 +84,12 @@ export default function GeneralTab() {
   return (
     <div id="tab-panel-general" role="tabpanel" className="space-y-5">
       {error && (
-        <div className="bg-red-500/10 border border-red-500/50 rounded-lg p-3 text-red-400 text-sm">
+        <div className="bg-decidarr-error/10 border border-decidarr-error/40 rounded-lg p-3 text-decidarr-error text-sm">
           {error}
         </div>
       )}
       {success && (
-        <div className="bg-green-500/10 border border-green-500/50 rounded-lg p-3 text-green-400 text-sm">
+        <div className="bg-decidarr-success/10 border border-decidarr-success/40 rounded-lg p-3 text-decidarr-success text-sm">
           {success}
         </div>
       )}
@@ -103,7 +103,6 @@ export default function GeneralTab() {
           value={syncFrequencyHours}
           onChange={(e) => setSyncFrequencyHours(Number(e.target.value))}
           className={inputClass}
-          style={inputStyle}
         >
           <option value={1}>Every hour</option>
           <option value={6}>Every 6 hours</option>
@@ -123,7 +122,7 @@ export default function GeneralTab() {
         onClick={handleSave}
         disabled={saving}
         aria-busy={saving}
-        className="w-full bg-decidarr-primary text-black font-medium py-2 px-4 min-h-[44px] rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        className="btn btn-primary w-full"
       >
         {saving ? (
           <>

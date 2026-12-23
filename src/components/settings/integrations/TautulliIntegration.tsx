@@ -57,7 +57,7 @@ export default function TautulliIntegration({ settings, ...panel }: IntegrationP
             type="button"
             onClick={handleSyncTautulli}
             disabled={syncingTautulli}
-            className="w-full bg-decidarr-surface text-decidarr-text font-medium py-2 px-4 min-h-[44px] rounded-lg border border-decidarr-border hover:border-decidarr-primary transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+            className="btn btn-secondary w-full"
           >
             {syncingTautulli && <LoadingSpinner size="sm" />}
             {syncingTautulli ? 'Syncing...' : 'Sync Watch History'}

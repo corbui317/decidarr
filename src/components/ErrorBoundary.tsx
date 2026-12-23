@@ -1,6 +1,7 @@
 'use client';
 
 import { Component, ReactNode } from 'react';
+import { TriangleAlert } from 'lucide-react';
 
 interface Props {
   children: ReactNode;
@@ -34,9 +35,9 @@ export default class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="min-h-dvh flex items-center justify-center bg-decidarr-dark px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
           <div className="max-w-md w-full bg-decidarr-secondary rounded-xl p-6 text-center">
-            <div className="text-5xl mb-4">😵</div>
-            <h2 className="text-xl font-bold text-white mb-2">Something went wrong</h2>
-            <p className="text-gray-400 mb-6">
+            <TriangleAlert className="mx-auto mb-4 h-10 w-10 text-decidarr-error" aria-hidden="true" />
+            <h2 className="text-xl font-bold text-decidarr-text mb-2">Something went wrong</h2>
+            <p className="text-decidarr-text-muted mb-6">
               The application encountered an unexpected error. Try refreshing the page or click
               the button below to recover.
             </p>
@@ -52,17 +53,13 @@ export default class ErrorBoundary extends Component<Props, State> {
             <div className="flex gap-3 justify-center">
               <button
                 onClick={this.handleReset}
-                className="px-4 py-2 bg-decidarr-primary text-decidarr-dark
-                         font-semibold rounded-lg hover:bg-decidarr-accent
-                         transition-colors"
+                className="btn btn-primary"
               >
                 Try Again
               </button>
               <button
                 onClick={() => window.location.reload()}
-                className="px-4 py-2 bg-decidarr-dark text-white
-                         font-semibold rounded-lg hover:bg-white/10
-                         transition-colors border border-gray-700"
+                className="btn btn-secondary"
               >
                 Refresh Page
               </button>

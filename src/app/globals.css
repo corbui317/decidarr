@@ -91,110 +91,120 @@ button:not(:disabled):active,
   }
 }
 
-/* ─── Theme: Dark (default) ─────────────────────────────────────────────── */
+/* ─── Themes ──────────────────────────────────────────────────────────────
+   A theme is this list of tokens and nothing else: components never name a color.
+   primary is for the main action, selection and links; on-primary is text on it.
+   dark is the page, secondary a card, surface a dialog, well an inset control.
+   spin-* is the SPIN button (its edge gives it its shape), stage the light behind it.
+   data-theme also works on any element, which is how the theme picker previews them. */
+
+/* Dark: a screening room. Warm near-black, one gold light. */
 :root,
 [data-theme="dark"] {
-  --decidarr-primary: #E5A00D;
-  --decidarr-secondary: #1a1a2e;
-  --decidarr-dark: #0f0f1a;
-  --decidarr-accent: #cc7000;
-  --decidarr-surface: #16213e;
-  --decidarr-text: #ffffff;
-  --decidarr-text-muted: #9ca3af;
-  --decidarr-border: #374151;
-  --decidarr-glow: rgba(229, 160, 13, 0.4);
-  --decidarr-glow-strong: rgba(229, 160, 13, 0.7);
-  --decidarr-card-bg: rgba(26, 26, 46, 0.9);
-  --decidarr-input-bg: #0f0f1a;
-  --decidarr-gradient: linear-gradient(135deg, #E5A00D 0%, #cc7000 100%);
-  --decidarr-slot-bg: linear-gradient(180deg, #0f0f1a 0%, #1a1a2e 100%);
-  --scrollbar-bg: #0f0f1a;
-  --scrollbar-thumb: #E5A00D;
-  --scrollbar-thumb-hover: #cc7000;
+  --decidarr-primary: #e5a00d;
+  --decidarr-accent: #f4b633;
+  --decidarr-on-primary: #1f1400;
+  --decidarr-dark: #0e0d10;
+  --decidarr-secondary: #19171c;
+  --decidarr-surface: #221f26;
+  --decidarr-well: #0f0e12;
+  --decidarr-text: #f5f0e6;
+  --decidarr-text-muted: #a8a096;
+  --decidarr-border: #37323d;
+  --decidarr-success: #5fd08a;
+  --decidarr-error: #ff8078;
+  --decidarr-warning: #f0b429;
+  --decidarr-spin: #e5a00d;
+  --decidarr-on-spin: #1f1400;
+  --decidarr-spin-edge: 3px solid #ffd978;
+  --decidarr-stage: radial-gradient(70% 60% at 50% 0%, rgba(255, 226, 170, 0.1), transparent 70%);
 }
 
-/* ─── Theme: Light ───────────────────────────────────────────────────────── */
+/* Light: a matinee. Paper white, ink text, deep gold. */
 [data-theme="light"] {
-  --decidarr-primary: #d4820a;
-  --decidarr-secondary: #f0f0f7;
-  --decidarr-dark: #f8f8fc;
-  --decidarr-accent: #b86a00;
+  --decidarr-primary: #854e00;
+  --decidarr-accent: #734300;
+  --decidarr-on-primary: #ffffff;
+  --decidarr-dark: #f0f0f3;
+  --decidarr-secondary: #ffffff;
   --decidarr-surface: #ffffff;
-  --decidarr-text: #1a1a2e;
-  --decidarr-text-muted: #6b7280;
-  --decidarr-border: #d1d5db;
-  --decidarr-glow: rgba(212, 130, 10, 0.3);
-  --decidarr-glow-strong: rgba(212, 130, 10, 0.5);
-  --decidarr-card-bg: rgba(255, 255, 255, 0.95);
-  --decidarr-input-bg: #ffffff;
-  --decidarr-gradient: linear-gradient(135deg, #d4820a 0%, #b86a00 100%);
-  --decidarr-slot-bg: linear-gradient(180deg, #f8f8fc 0%, #f0f0f7 100%);
-  --scrollbar-bg: #f0f0f7;
-  --scrollbar-thumb: #d4820a;
-  --scrollbar-thumb-hover: #b86a00;
+  --decidarr-well: #f0f0f3;
+  --decidarr-text: #1b1922;
+  --decidarr-text-muted: #5a5764;
+  --decidarr-border: #d3d1da;
+  --decidarr-success: #12703a;
+  --decidarr-error: #b3261e;
+  --decidarr-warning: #855000;
+  --decidarr-spin: #f2ad1c;
+  --decidarr-on-spin: #231600;
+  --decidarr-spin-edge: 3px solid #854e00;
+  --decidarr-stage: radial-gradient(70% 60% at 50% 0%, #ffffff, transparent 75%);
 }
 
-/* ─── Theme: Vegas Casino ────────────────────────────────────────────────── */
+/* Vegas: the Strip at night. Red carpet, marquee bulbs. */
 [data-theme="vegas"] {
-  --decidarr-primary: #FFD700;
-  --decidarr-secondary: #1a0505;
-  --decidarr-dark: #0d0000;
-  --decidarr-accent: #FF3D00;
-  --decidarr-surface: #2a0808;
-  --decidarr-text: #ffffff;
-  --decidarr-text-muted: #e0b0b0;
-  --decidarr-border: #5c1a1a;
-  --decidarr-glow: rgba(255, 215, 0, 0.5);
-  --decidarr-glow-strong: rgba(255, 215, 0, 0.85);
-  --decidarr-card-bg: rgba(42, 8, 8, 0.95);
-  --decidarr-input-bg: #1a0505;
-  --decidarr-gradient: linear-gradient(135deg, #FFD700 0%, #FF3D00 100%);
-  --decidarr-slot-bg: linear-gradient(180deg, #0d0000 0%, #1a0505 100%);
-  --scrollbar-bg: #0d0000;
-  --scrollbar-thumb: #FFD700;
-  --scrollbar-thumb-hover: #FF3D00;
+  --decidarr-primary: #ffd23f;
+  --decidarr-accent: #ffe27a;
+  --decidarr-on-primary: #2a0a00;
+  --decidarr-dark: #12040a;
+  --decidarr-secondary: #230a14;
+  --decidarr-surface: #2e0f1c;
+  --decidarr-well: #16050c;
+  --decidarr-text: #fff2d4;
+  --decidarr-text-muted: #d9a9ae;
+  --decidarr-border: #5e2234;
+  --decidarr-success: #6fe09a;
+  --decidarr-error: #ff8f86;
+  --decidarr-warning: #ffb83d;
+  --decidarr-spin: #c4122a;
+  --decidarr-on-spin: #fff2d4;
+  --decidarr-spin-edge: 6px dotted #ffd23f;
+  --decidarr-stage: radial-gradient(60% 55% at 50% 45%, rgba(255, 40, 80, 0.2), transparent 75%);
 }
 
-/* ─── Theme: Macao ───────────────────────────────────────────────────────── */
+/* Macao: lacquer and gold lattice. */
 [data-theme="macao"] {
-  --decidarr-primary: #C9A84C;
-  --decidarr-secondary: #1a0a00;
-  --decidarr-dark: #0d0500;
-  --decidarr-accent: #8B0000;
-  --decidarr-surface: #2d1500;
-  --decidarr-text: #FFE4B5;
-  --decidarr-text-muted: #c8a060;
-  --decidarr-border: #5a2a00;
-  --decidarr-glow: rgba(201, 168, 76, 0.4);
-  --decidarr-glow-strong: rgba(201, 168, 76, 0.75);
-  --decidarr-card-bg: rgba(45, 21, 0, 0.95);
-  --decidarr-input-bg: #1a0a00;
-  --decidarr-gradient: linear-gradient(135deg, #C9A84C 0%, #8B0000 100%);
-  --decidarr-slot-bg: linear-gradient(180deg, #0d0500 0%, #1a0a00 100%);
-  --scrollbar-bg: #0d0500;
-  --scrollbar-thumb: #C9A84C;
-  --scrollbar-thumb-hover: #8B0000;
+  --decidarr-primary: #d9b45c;
+  --decidarr-accent: #ecca7a;
+  --decidarr-on-primary: #221000;
+  --decidarr-dark: #150706;
+  --decidarr-secondary: #241010;
+  --decidarr-surface: #2f1614;
+  --decidarr-well: #180909;
+  --decidarr-text: #f8e3b6;
+  --decidarr-text-muted: #cba67a;
+  --decidarr-border: #5a2f2a;
+  --decidarr-success: #86cf8b;
+  --decidarr-error: #ff8f80;
+  --decidarr-warning: #f0b050;
+  --decidarr-spin: #8c1019;
+  --decidarr-on-spin: #f8dc98;
+  --decidarr-spin-edge: 6px double #d9b45c;
+  --decidarr-stage: radial-gradient(60% 60% at 50% 50%, rgba(217, 180, 92, 0.1), transparent 75%),
+    repeating-linear-gradient(45deg, rgba(217, 180, 92, 0.05) 0 1px, transparent 1px 22px),
+    repeating-linear-gradient(-45deg, rgba(217, 180, 92, 0.05) 0 1px, transparent 1px 22px);
 }
 
-/* ─── Theme: Underground Poker ───────────────────────────────────────────── */
+/* Underground Poker: green felt under one lamp, SPIN is a chip. */
 [data-theme="poker"] {
-  --decidarr-primary: #4a9e4a;
-  --decidarr-secondary: #0f1f0f;
-  --decidarr-dark: #080e08;
-  --decidarr-accent: #2d7a2d;
-  --decidarr-surface: #1a2e1a;
-  --decidarr-text: #F5F5DC;
-  --decidarr-text-muted: #8fa88f;
-  --decidarr-border: #2d4a2d;
-  --decidarr-glow: rgba(74, 158, 74, 0.4);
-  --decidarr-glow-strong: rgba(74, 158, 74, 0.7);
-  --decidarr-card-bg: rgba(26, 46, 26, 0.95);
-  --decidarr-input-bg: #0f1f0f;
-  --decidarr-gradient: linear-gradient(135deg, #4a9e4a 0%, #2d7a2d 100%);
-  --decidarr-slot-bg: linear-gradient(180deg, #080e08 0%, #0f1f0f 100%);
-  --scrollbar-bg: #080e08;
-  --scrollbar-thumb: #4a9e4a;
-  --scrollbar-thumb-hover: #2d7a2d;
+  --decidarr-primary: #6cc47a;
+  --decidarr-accent: #8ad896;
+  --decidarr-on-primary: #04170a;
+  --decidarr-dark: #07140d;
+  --decidarr-secondary: #0f2318;
+  --decidarr-surface: #163122;
+  --decidarr-well: #0a1a11;
+  --decidarr-text: #f3efda;
+  --decidarr-text-muted: #9fbaa3;
+  --decidarr-border: #2b4c34;
+  --decidarr-success: #7ddc92;
+  --decidarr-error: #ff938a;
+  --decidarr-warning: #e8c05a;
+  --decidarr-spin: #a51f2a;
+  --decidarr-on-spin: #fbf4dc;
+  --decidarr-spin-edge: 8px dashed #fbf4dc;
+  --decidarr-stage: radial-gradient(60% 60% at 50% 45%, rgba(108, 196, 122, 0.16), transparent 75%),
+    repeating-linear-gradient(45deg, transparent 0 2px, rgba(108, 196, 122, 0.035) 2px 4px);
 }
 
 /* ─── Scrollbar ──────────────────────────────────────────────────────────── */
@@ -204,44 +214,22 @@ button:not(:disabled):active,
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--scrollbar-bg);
+  background: var(--decidarr-dark);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
+  background: var(--decidarr-border);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
+  background: var(--decidarr-text-muted);
 }
 
 /* Firefox scrollbar */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-bg);
-}
-
-/* ─── Vegas / Macao neon border ──────────────────────────────────────────── */
-[data-theme="vegas"] .neon-border,
-[data-theme="macao"] .neon-border {
-  box-shadow:
-    0 0 5px var(--decidarr-primary),
-    0 0 15px var(--decidarr-glow),
-    inset 0 0 5px var(--decidarr-glow);
-}
-
-/* ─── Poker felt texture overlay ─────────────────────────────────────────── */
-[data-theme="poker"] .felt-texture {
-  background-image:
-    radial-gradient(ellipse at center, rgba(74, 158, 74, 0.05) 0%, transparent 70%),
-    repeating-linear-gradient(
-      45deg,
-      transparent,
-      transparent 2px,
-      rgba(74, 158, 74, 0.03) 2px,
-      rgba(74, 158, 74, 0.03) 4px
-    );
+  scrollbar-color: var(--decidarr-border) var(--decidarr-dark);
 }
 
 /* ─── Line clamp utility ─────────────────────────────────────────────────── */
@@ -252,29 +240,159 @@ button:not(:disabled):active,
   overflow: hidden;
 }
 
-/* ─── Shimmer animation ──────────────────────────────────────────────────── */
-@keyframes shimmer {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(100%); }
+/* ─── Shared pieces ──────────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--decidarr-primary);
+  outline-offset: 2px;
 }
 
-/* ─── Light theme text overrides ─────────────────────────────────────────── */
-[data-theme="light"] .text-white {
-  color: var(--decidarr-text);
+/* The spotlight and texture of the active theme. */
+@layer utilities {
+  .stage {
+    background-color: var(--decidarr-dark);
+    background-image: var(--decidarr-stage);
+  }
 }
 
-[data-theme="light"] .text-gray-400 {
-  color: #6b7280;
+@layer components {
+  .card {
+    @apply rounded-2xl bg-decidarr-secondary p-4;
+  }
+
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] px-5 py-2 text-center font-semibold;
+    transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease,
+      color 150ms ease, opacity 150ms ease;
+  }
+
+  .btn:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+
+  .btn-primary {
+    @apply bg-decidarr-primary text-decidarr-on-primary hover:bg-decidarr-accent;
+  }
+
+  .btn-secondary {
+    @apply border border-decidarr-border text-decidarr-text hover:bg-decidarr-text/10;
+  }
+
+  .btn-ghost {
+    @apply text-decidarr-text-muted hover:bg-decidarr-text/10 hover:text-decidarr-text;
+  }
+
+  /* A choice that can be on or off; aria-pressed says which. */
+  .chip {
+    @apply rounded-full border border-transparent bg-decidarr-well px-3 py-1 text-sm text-decidarr-text hover:border-decidarr-border;
+    transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease,
+      color 150ms ease;
+  }
+
+  .chip[aria-pressed='true'] {
+    @apply border-decidarr-primary bg-decidarr-primary/15 text-decidarr-primary;
+  }
+
+  /* One of a few: the picked segment is raised, so primary stays free for the main action. */
+  .segments {
+    @apply flex gap-1 rounded-[10px] bg-decidarr-well p-1;
+  }
+
+  .segments > button {
+    @apply min-h-[44px] flex-1 rounded-[7px] px-2 text-sm font-medium text-decidarr-text-muted hover:text-decidarr-text;
+    transition: transform 160ms var(--ease-out), background-color 150ms ease, color 150ms ease;
+  }
+
+  .segments > button[aria-pressed='true'] {
+    @apply bg-decidarr-text/15 text-decidarr-text;
+  }
+
+  .label {
+    @apply mb-2 block text-sm font-medium text-decidarr-text-muted;
+  }
+
+  /* The wordmark, SPIN and picked titles: a wide marquee cut. */
+  .font-display {
+    font-family: var(--font-display), system-ui, sans-serif;
+    font-stretch: 118%;
+    letter-spacing: -0.01em;
+  }
+
+  /* A bar in the thumb zone on a phone, a big round button on the stage on desktop.
+     The edge is drawn inside, so it follows whichever shape the button has. */
+  .spin-button {
+    @apply relative h-16 w-full rounded-2xl text-xl font-extrabold lg:h-52 lg:w-52 lg:rounded-full lg:text-4xl;
+    background: var(--decidarr-spin);
+    color: var(--decidarr-on-spin);
+    transition: transform 160ms var(--ease-out), opacity 150ms ease;
+  }
+
+  .spin-button::before {
+    content: '';
+    position: absolute;
+    inset: 4px;
+    border: var(--decidarr-spin-edge);
+    border-radius: 12px;
+    pointer-events: none;
+  }
+
+  @media (min-width: 1024px) {
+    .spin-button {
+      box-shadow: 0 24px 60px -16px color-mix(in srgb, var(--decidarr-spin) 55%, transparent);
+    }
+
+    .spin-button::before {
+      inset: 10px;
+      border-radius: 9999px;
+    }
+  }
+
+  .spin-swatch {
+    @apply h-10 w-10 flex-shrink-0 rounded-full;
+    background: var(--decidarr-spin);
+    border: var(--decidarr-spin-edge);
+    border-width: 4px;
+  }
+
+  .spin-button:disabled {
+    @apply cursor-not-allowed bg-decidarr-well text-decidarr-text-muted;
+    box-shadow: none;
+  }
+
+  .spin-button:disabled::before {
+    border-color: var(--decidarr-border);
+  }
+
+  /* The pick is shown once per spin, so it earns a curtain. */
+  @media (prefers-reduced-motion: no-preference) {
+    .curtain {
+      animation: curtain 700ms var(--ease-in-out) both;
+    }
+  }
 }
 
-[data-theme="light"] .text-gray-300 {
-  color: #4b5563;
+@keyframes curtain {
+  from {
+    clip-path: inset(0 50% 0 50%);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
 }
 
-[data-theme="light"] .placeholder-gray-500::placeholder {
-  color: #9ca3af;
-}
+/* On a phone the main action sits in the thumb zone, whatever is above it scrolls. */
+@media (max-width: 1023.98px) {
+  /* Keeps the dev-only dataset switch off the bar. */
+  :root {
+    --dev-toggle-bottom: 8.5rem;
+  }
 
-[data-theme="light"] .bg-black\/50 {
-  background-color: rgba(0, 0, 0, 0.4);
+  .dock {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 40;
+    padding: 0.75rem max(1rem, env(safe-area-inset-right, 0px)) calc(0.75rem + env(safe-area-inset-bottom, 0px))
+      max(1rem, env(safe-area-inset-left, 0px));
+    background: var(--decidarr-secondary);
+    border-top: 1px solid var(--decidarr-border);
+  }
 }

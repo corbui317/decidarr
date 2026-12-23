@@ -74,31 +74,26 @@ export function useTheme() {
 
 export const THEME_CONFIG: Record<
   AppTheme,
-  { label: string; description: string; colors: { bg: string; primary: string; accent: string; surface: string } }
+  { label: string; description: string }
 > = {
   dark: {
     label: 'Dark',
-    description: 'Sleek dark interface with gold accents',
-    colors: { bg: '#0f0f1a', primary: '#E5A00D', accent: '#cc7000', surface: '#1a1a2e' },
+    description: 'A screening room with one gold light',
   },
   light: {
     label: 'Light',
-    description: 'Clean light interface with warm gold',
-    colors: { bg: '#f8f8fc', primary: '#d4820a', accent: '#b86a00', surface: '#ffffff' },
+    description: 'A bright matinee with deep gold',
   },
   vegas: {
     label: 'Vegas Casino',
-    description: 'Bright neon lights, red and gold glam',
-    colors: { bg: '#0d0000', primary: '#FFD700', accent: '#FF3D00', surface: '#2a0808' },
+    description: 'Red carpet and marquee bulbs',
   },
   macao: {
     label: 'Macao',
-    description: 'Oriental luxury, deep crimson and gold',
-    colors: { bg: '#0d0500', primary: '#C9A84C', accent: '#8B0000', surface: '#2d1500' },
+    description: 'Crimson lacquer and gold lattice',
   },
   poker: {
     label: 'Underground Poker',
-    description: 'Green felt table, smoky atmosphere',
-    colors: { bg: '#080e08', primary: '#4a9e4a', accent: '#2d7a2d', surface: '#1a2e1a' },
+    description: 'Green felt under one lamp',
   },
 };

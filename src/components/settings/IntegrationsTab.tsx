@@ -93,15 +93,15 @@ export default function IntegrationsTab() {
   return (
     <div className="max-w-2xl mx-auto">
       {error && (
-        <div className="mb-5 bg-red-500/10 border border-red-500/50 rounded-lg p-4">
-          <p className="text-red-400">{error}</p>
+        <div className="mb-5 bg-decidarr-error/10 border border-decidarr-error/40 rounded-lg p-4">
+          <p className="text-decidarr-error">{error}</p>
         </div>
       )}
 
       {settings && settings.credentialsNeedingReentry.length > 0 && (
         <div
           role="alert"
-          className="mb-5 p-4 rounded-lg bg-amber-900/30 border border-amber-700/50 text-amber-200 text-sm"
+          className="mb-5 p-4 rounded-lg bg-decidarr-warning/10 border border-decidarr-warning/40 text-decidarr-warning text-sm"
         >
           <p className="font-medium">These stored credentials cannot be decrypted and need re-entering:</p>
           <ul className="mt-2 list-disc pl-5">
@@ -117,8 +117,8 @@ export default function IntegrationsTab() {
       )}
 
       {success && (
-        <div className="mb-5 bg-green-500/10 border border-green-500/50 rounded-lg p-4">
-          <p className="text-green-400">{success}</p>
+        <div className="mb-5 bg-decidarr-success/10 border border-decidarr-success/40 rounded-lg p-4">
+          <p className="text-decidarr-success">{success}</p>
         </div>
       )}
 

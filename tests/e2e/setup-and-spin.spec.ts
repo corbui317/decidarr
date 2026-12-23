@@ -18,4 +18,16 @@ test.describe('Setup flow', () => {
     await completeSetupWizard(page);
     await expect(page.getByText(/DECIDARR|SPIN/i).first()).toBeVisible({ timeout: 15000 });
   });
+
+  test('spinning again right away, while the last machine is still fading out, reaches a result', async ({ page }) => {
+    test.setTimeout(60000);
+    await page.goto('/');
+    await completeSetupWizard(page);
+    await page.getByRole('group', { name: 'Movies' }).getByRole('button', { name: 'Movies', exact: true }).click();
+    for (let spin = 0; spin < 3; spin++) {
+      await page.getByRole('button', { name: 'Spin for a random pick' }).click({ timeout: 10000 });
+      await page.getByRole('button', { name: 'Skip (Esc)' }).click();
+      await page.getByRole('button', { name: 'Back to Machine' }).click({ timeout: 10000 });
+    }
+  });
 });

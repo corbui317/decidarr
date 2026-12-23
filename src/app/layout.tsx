@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
+import { Archivo, Inter } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { AppProvider } from '@/context/AppContext';
@@ -11,6 +11,8 @@ import PwaRegistration from '@/components/PwaRegistration';
 import MotionProvider from '@/components/MotionProvider';
 
 const inter = Inter({ subsets: ['latin'] });
+// The width axis gives the wide marquee cut that .font-display asks for.
+const archivo = Archivo({ subsets: ['latin', 'latin-ext'], axes: ['wdth'], variable: '--font-display' });
 
 export const metadata: Metadata = {
   title: 'Decidarr - Plex Movie Roulette',
@@ -37,7 +39,7 @@ export const viewport: Viewport = {
   // The on-screen keyboard shrinks the layout viewport on Android Chrome, so dvh and bottom-pinned UI follow it.
   interactiveWidget: 'resizes-content',
   // Matches the header (--decidarr-secondary) of the default theme; ThemeContext keeps it in step with the active theme.
-  themeColor: '#1a1a2e',
+  themeColor: '#19171c',
 };
 
 export default function RootLayout({
@@ -56,7 +58,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`${inter.className} bg-decidarr-dark safe-area-padding`}>
+      <body className={`${inter.className} ${archivo.variable} bg-decidarr-dark text-decidarr-text safe-area-padding`}>
         <MotionProvider>
           <ErrorBoundary>
             <AppProvider>

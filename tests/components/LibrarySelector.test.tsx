@@ -117,7 +117,7 @@ describe('LibrarySelector', () => {
       refresh();
       await screen.findByRole('alert');
 
-      fireEvent.click(screen.getByRole('button', { name: /^🎬 ?Movies/ }));
+      fireEvent.click(within(screen.getByRole('group', { name: 'Movies' })).getByRole('button', { name: 'Movies' }));
 
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
