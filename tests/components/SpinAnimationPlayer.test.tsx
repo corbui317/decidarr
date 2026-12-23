@@ -34,8 +34,10 @@ describe('landed frames', () => {
   it('wheel names the pick only once landed', () => {
     const { container, rerender } = render(<WheelOfFortuneAnimation result={result} progress={0.9} />);
     expect(container.innerHTML).not.toContain('Inception');
+    expect(screen.getAllByText('Lady Luck').length).toBeGreaterThan(0);
     rerender(<WheelOfFortuneAnimation result={result} progress={1} />);
     expect(container).toHaveTextContent('Inception');
+    expect(screen.queryByText('Lady Luck')).not.toBeInTheDocument();
   });
 
   it('roulette shows the poster only once landed', () => {

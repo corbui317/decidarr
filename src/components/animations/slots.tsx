@@ -49,9 +49,9 @@ export function SlotsAnimation({ speed, progress }: SlotsAnimationProps) {
       <div className="relative">
         <div
           className="absolute -top-4 left-1/2 -translate-x-1/2 bg-decidarr-primary
-                      px-6 py-1 rounded-t-lg text-decidarr-on-primary font-display font-bold text-sm"
+                      px-6 py-1 rounded-t-lg text-decidarr-on-primary font-display font-bold text-sm whitespace-nowrap"
         >
-          DECIDARR
+          {spinning ? 'Let it ride' : 'Jackpot!'}
         </div>
         <div
           className="bg-decidarr-surface rounded-2xl p-4 sm:p-6

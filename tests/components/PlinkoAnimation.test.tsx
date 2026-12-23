@@ -179,10 +179,10 @@ describe('Plinko board', () => {
     expect(slots()[slot]).toBe('Heat');
   });
 
-  it('keeps every title secret, and every slot alike, until the ball lands', () => {
+  it('shows a gambling phrase in every slot, and no title, until the ball lands', () => {
     const { slots } = renderBoard({ otherTitles: OTHERS.slice(0, 2) });
     frame(START + 500);
-    expect(slots()).toEqual(Array(7).fill('?'));
+    expect(slots()).toEqual(['All in', 'Hit me', 'Ante up', 'Lucky 7', 'Aces up', 'Go big', 'Roll ’em']);
   });
 
   it('shows the other titles in the other slots, in order', () => {

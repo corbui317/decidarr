@@ -33,7 +33,7 @@ export default function SpinControls({
       {loading ? (
         <div className="flex h-16 items-center justify-center gap-4 lg:h-52 lg:flex-col">
           <LoadingSpinner size="lg" />
-          <p className="text-decidarr-text-muted">Finding your pick...</p>
+          <p className="text-decidarr-text-muted">Place your bets...</p>
         </div>
       ) : (
         <motion.button

@@ -4,7 +4,17 @@ import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { PlexItem } from './types';
 
-const SEGMENT_COUNT = 8;
+const PHRASES = [
+  'All in',
+  'Let it ride',
+  'Double down',
+  'Lady Luck',
+  'Hit me',
+  'Ante up',
+  'High roller',
+  'Jackpot',
+];
+const SEGMENT_COUNT = PHRASES.length;
 const SEGMENT_HEIGHT = 56;
 /** The visible window is `h-60`; the pointer sits at its vertical center. */
 const WINDOW_HEIGHT = 240;
@@ -24,9 +34,10 @@ interface WheelAnimationProps {
 
 function buildSegments(result: PlexItem) {
   const winnerIndex = 3;
-  const placeholders = ['Action', 'Comedy', 'Drama', 'Sci-Fi', 'Horror', 'Romance', 'Thriller', 'Docs'];
-  return placeholders.map((label, i) => ({
-    label: i === winnerIndex ? result.title : label,
+  return PHRASES.map((phrase, i) => ({
+    phrase,
+    // The segment the wheel stops on trades its phrase for the pick, and only once it has stopped.
+    title: i === winnerIndex ? result.title : null,
     isWinner: i === winnerIndex,
   }));
 }
@@ -60,8 +71,7 @@ export function WheelOfFortuneAnimation({ result, progress }: WheelAnimationProp
                 ${seg.isWinner && stopped ? 'ring-2 ring-decidarr-text ring-inset' : ''}`}
               style={{ height: SEGMENT_HEIGHT }}
             >
-              {/* The pick stays a secret until the wheel stops on it. */}
-              <span className="line-clamp-2 [overflow-wrap:anywhere]">{seg.isWinner && !stopped ? '?' : seg.label}</span>
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">{(stopped && seg.title) || seg.phrase}</span>
             </div>
           ))}
         </div>

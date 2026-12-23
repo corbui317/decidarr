@@ -7,7 +7,9 @@ import { PlexItem } from './types';
 import { getPosterUrl } from './utils';
 
 const ROWS = 6;
-const SLOT_COUNT = 7;
+/** One per slot until the ball lands, short enough for one line in a slot 36px wide. */
+const PHRASES = ['All in', 'Hit me', 'Ante up', 'Lucky 7', 'Aces up', 'Go big', 'Roll ’em'];
+const SLOT_COUNT = PHRASES.length;
 
 /** The horizontal centre of a slot, in % of the board: the slots share its width equally. */
 const slotCentre = (slot: number) => ((slot + 0.5) / SLOT_COUNT) * 100;
@@ -104,7 +106,7 @@ export function PlinkoAnimation({ result, otherTitles = [], random = Math.random
                   item && <span className="relative z-[1] text-decidarr-text line-clamp-2 break-words">{item.title}</span>
                 ) : (
                   // Every slot, not just the pick's: one that stood out would give away where the ball ends.
-                  <span className="text-sm text-decidarr-text-muted">?</span>
+                  <span className="text-decidarr-text-muted">{PHRASES[i]}</span>
                 )}
               </div>
             );
