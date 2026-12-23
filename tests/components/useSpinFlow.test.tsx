@@ -1,5 +1,5 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
-import { renderHook, act, waitFor } from '@testing-library/react';
+import { renderHook, act } from '@testing-library/react';
 import { DEFAULT_FILTERS } from '@decidarr/api-contracts';
 
 const SPIN_RESPONSE = {
@@ -38,9 +38,33 @@ describe('useSpinFlow', () => {
     await act(() => result.current.handleSpin());
 
     expect(result.current.pendingResult).toEqual(SPIN_RESPONSE);
-    await waitFor(() => expect(onHistoryRecorded).toHaveBeenCalledTimes(1));
+    // Recent Spins would name the pick while the machine is still running.
+    expect(onHistoryRecorded).not.toHaveBeenCalled();
+    act(() => result.current.handleAnimationComplete());
+    expect(result.current.phase).toBe('result');
+    expect(onHistoryRecorded).toHaveBeenCalledTimes(1);
     const urls = (global.fetch as ReturnType<typeof vi.fn>).mock.calls.map(([url]) => String(url));
     expect(urls).toEqual(['/api/selection/random']);
+  });
+
+  it('still reports the history entry when the machine is left before it lands', async () => {
+    const { useSpinFlow } = await import('@/hooks/useSpinFlow');
+    const onHistoryRecorded = vi.fn();
+    const { result } = renderHook(() =>
+      useSpinFlow({
+        selectedLibraries: ['lib-1'],
+        mediaType: 'movie',
+        filters: DEFAULT_FILTERS,
+        tvSelectionMode: 'show',
+        animationStyle: 'slots',
+        onHistoryRecorded,
+      })
+    );
+
+    await act(() => result.current.handleSpin());
+    act(() => result.current.resetResult());
+
+    expect(onHistoryRecorded).toHaveBeenCalledTimes(1);
   });
 
   it('does not report a history entry for a spin that failed', async () => {

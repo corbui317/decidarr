@@ -54,6 +54,7 @@ export default function Dashboard() {
 
   const {
     phase,
+    spinId,
     pendingResult,
     activeVariant,
     result,
@@ -255,9 +256,9 @@ export default function Dashboard() {
                   </motion.div>
                 ) : phase === 'animating' && pendingResult ? (
                   <motion.div
-                    // One key per spin (each one is recorded once): a spin started while the last machine is
-                    // still fading out gets a fresh machine, not that finished one, which never completes.
-                    key={`animating-${historyRefreshKey}`}
+                    // One key per spin: a spin started while the last machine is still fading out gets a
+                    // fresh machine, not that finished one, which never completes.
+                    key={`animating-${spinId}`}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }}

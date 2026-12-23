@@ -60,7 +60,8 @@ export function WheelOfFortuneAnimation({ result, progress }: WheelAnimationProp
                 ${seg.isWinner && stopped ? 'ring-2 ring-decidarr-text ring-inset' : ''}`}
               style={{ height: SEGMENT_HEIGHT }}
             >
-              <span className="line-clamp-2 [overflow-wrap:anywhere]" title={seg.label}>{seg.label}</span>
+              {/* The pick stays a secret until the wheel stops on it. */}
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">{seg.isWinner && !stopped ? '?' : seg.label}</span>
             </div>
           ))}
         </div>

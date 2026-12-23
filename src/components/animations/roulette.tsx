@@ -67,6 +67,8 @@ export function RouletteAnimation({ result, progress }: RouletteAnimationProps) 
                       y={30}
                       width={50}
                       height={50}
+                      // Loaded from the start, but shown only once the wheel has stopped on it.
+                      opacity={stopped ? 1 : 0}
                       transform={`rotate(${i * segmentAngle + segmentAngle / 2} 100 100)`}
                       clipPath="circle(50% at 50% 50%)"
                     />

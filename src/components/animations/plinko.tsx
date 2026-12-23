@@ -98,9 +98,14 @@ export function PlinkoAnimation({ result, otherTitles = [], random = Math.random
               >
                 {poster ? (
                   // eslint-disable-next-line @next/next/no-img-element -- Plex images come from the cookie-authenticated /api/plex/image proxy, which the next/image optimizer cannot fetch
-                  <img src={poster} alt="" className="absolute inset-0 w-full h-full object-cover opacity-40 rounded" />
+                  <img src={poster} alt="" className={`absolute inset-0 w-full h-full object-cover rounded ${landed ? 'opacity-40' : 'opacity-0'}`} />
                 ) : null}
-                {item && <span className="relative z-[1] text-decidarr-text line-clamp-2 break-words">{item.title}</span>}
+                {landed ? (
+                  item && <span className="relative z-[1] text-decidarr-text line-clamp-2 break-words">{item.title}</span>
+                ) : (
+                  // Every slot, not just the pick's: one that stood out would give away where the ball ends.
+                  <span className="text-sm text-decidarr-text-muted">?</span>
+                )}
               </div>
             );
           })}
