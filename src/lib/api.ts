@@ -30,22 +30,17 @@ export type {
 } from '@decidarr/api-contracts';
 
 const API_BASE = '/api';
-const SETUP_SECRET_STORAGE_KEY = 'decidarr_setup_secret';
+// The setup key lives only in this page's memory: never in web storage, where it would sit in
+// clear text, and a reload asks for it again. It is needed only for the first sign-in.
+let setupSecret: string | null = null;
 
 export function getStoredSetupSecret(): string | null {
-  if (typeof sessionStorage === 'undefined') return null;
-  return sessionStorage.getItem(SETUP_SECRET_STORAGE_KEY);
+  return setupSecret;
 }
 
-/** Keeps the setup key for this tab's sign-in; an empty key clears it, so a stale one is never sent. */
+/** Keeps the setup key for this page's sign-in; an empty key clears it, so a stale one is never sent. */
 export function setStoredSetupSecret(secret: string): void {
-  if (typeof sessionStorage === 'undefined') return;
-  const trimmed = secret.trim();
-  if (trimmed) {
-    sessionStorage.setItem(SETUP_SECRET_STORAGE_KEY, trimmed);
-  } else {
-    sessionStorage.removeItem(SETUP_SECRET_STORAGE_KEY);
-  }
+  setupSecret = secret.trim() || null;
 }
 
 function setupSecretHeaders(): Record<string, string> {

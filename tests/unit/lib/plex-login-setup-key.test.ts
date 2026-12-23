@@ -2,20 +2,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const SETUP_HEADER = 'X-Decidarr-Setup-Secret';
 
-function memorySessionStorage(): Storage {
-  const items = new Map<string, string>();
-  return {
-    get length() {
-      return items.size;
-    },
-    clear: () => items.clear(),
-    getItem: (key) => items.get(key) ?? null,
-    key: (index) => [...items.keys()][index] ?? null,
-    removeItem: (key) => void items.delete(key),
-    setItem: (key, value) => void items.set(key, String(value)),
-  };
-}
-
 function json(body: unknown): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 }
@@ -30,7 +16,6 @@ describe('Plex sign-in sends the setup key (first-run setup)', () => {
 
   beforeEach(() => {
     vi.resetModules();
-    vi.stubGlobal('sessionStorage', memorySessionStorage());
     fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
   });
@@ -51,6 +36,17 @@ describe('Plex sign-in sends the setup key (first-run setup)', () => {
 
     expect(sentHeaders(fetchMock, 0).get(SETUP_HEADER)).toBe('the-setup-key-0123');
     expect(sentHeaders(fetchMock, 1).get(SETUP_HEADER)).toBe('the-setup-key-0123');
+  });
+
+  it('never puts the key in web storage', async () => {
+    const storage = { setItem: vi.fn(), getItem: vi.fn(), removeItem: vi.fn() };
+    vi.stubGlobal('sessionStorage', storage);
+    vi.stubGlobal('localStorage', storage);
+    const { setStoredSetupSecret } = await import('@/lib/api');
+
+    setStoredSetupSecret('the-setup-key-0123');
+
+    expect(storage.setItem).not.toHaveBeenCalled();
   });
 
   it('stops sending an earlier key once an empty one is stored', async () => {
