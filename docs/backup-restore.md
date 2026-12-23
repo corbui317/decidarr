@@ -20,6 +20,10 @@ Docker Compose names a project's containers, network and named volumes after the
 A fresh install that resolves to the same project name as the old one reuses the old one's volume, which is not fresh at all.
 `restore.sh` refuses to restore onto a volume it recognizes as the backup's own source, but pick a distinct directory or project name from the start to avoid the problem entirely.
 
+If you start the new install from a copy of the old `.env`, check it for `COMPOSE_PROJECT_NAME`.
+A project name set there wins over the directory name, so a copied `.env` brings the old project name, and with it the old volume, into the new directory.
+Set a new value (for example `COMPOSE_PROJECT_NAME=decidarr-new`) or remove the line in the new install's `.env` before its first `docker compose up`.
+
 ## Step by step
 
 ### 1. Stop the app and back up the old install
@@ -57,7 +61,16 @@ docker compose down   # NOT -v: this removes the containers, not the volume
 Only `-v` would delete it.
 
 Now follow the normal [Installation](../README.md#installation) steps for the new version, in a different directory (see [Before you start](#before-you-start)) with a new `.env`.
-Complete the setup wizard.
+Complete the setup wizard, signing in as the Plex server owner.
+
+If the new `.env` sets `DECIDARR_SETUP_SECRET`, the wizard asks for it as the **Setup key** before Plex sign-in.
+To see the value the running app uses, run this in the new install's directory:
+
+```bash
+docker compose exec decidarr printenv DECIDARR_SETUP_SECRET
+```
+
+Wrong keys are rate limited, but the right key is always accepted, so you can still sign in after a "Too many sign-in attempts" message.
 
 ### 3. Restore the backup
 

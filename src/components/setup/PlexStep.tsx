@@ -1,7 +1,9 @@
-import LoadingSpinner from '../LoadingSpinner';
+import LoadingSpinner from "../LoadingSpinner";
 
 interface PlexStepProps {
   error: string | null;
+  /** The server gates first-run sign-in with DECIDARR_SETUP_SECRET; only then is the key asked for. */
+  setupSecretRequired: boolean;
   setupSecret: string;
   onSetupSecretChange: (value: string) => void;
   plexConnected: boolean;
@@ -14,6 +16,7 @@ interface PlexStepProps {
 
 export default function PlexStep({
   error,
+  setupSecretRequired,
   setupSecret,
   onSetupSecretChange,
   plexConnected,
@@ -27,7 +30,8 @@ export default function PlexStep({
     <div>
       <h2 className="text-2xl font-bold text-white mb-2">Connect with Plex</h2>
       <p className="text-gray-400 text-sm mb-6">
-        Sign in with your Plex account. You must be the owner of the Plex Media Server.
+        Sign in with your Plex account. You must be the owner of the Plex Media
+        Server.
       </p>
 
       {error && (
@@ -36,23 +40,33 @@ export default function PlexStep({
         </div>
       )}
 
-      <div className="mb-4">
-        <label htmlFor="setup-secret" className="block text-sm text-gray-400 mb-1">
-          Setup key (required on public production installs)
-        </label>
-        <input
-          id="setup-secret"
-          type="password"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          value={setupSecret}
-          onChange={(e) => onSetupSecretChange(e.target.value)}
-          placeholder="Optional for local development"
-          className="w-full bg-decidarr-dark border border-gray-600 rounded-lg px-3 py-3 text-white text-base"
-        />
-      </div>
+      {setupSecretRequired && (
+        <div className="mb-4">
+          <label
+            htmlFor="setup-secret"
+            className="block text-sm text-gray-400 mb-1"
+          >
+            Setup key
+          </label>
+          <input
+            id="setup-secret"
+            type="password"
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            value={setupSecret}
+            onChange={(e) => onSetupSecretChange(e.target.value)}
+            aria-describedby="setup-secret-hint"
+            className="w-full bg-decidarr-dark border border-gray-600 rounded-lg px-3 py-3 text-white text-base"
+          />
+          <p id="setup-secret-hint" className="text-gray-500 text-xs mt-2">
+            This is <code className="text-gray-400">DECIDARR_SETUP_SECRET</code>{" "}
+            from your server&apos;s <code className="text-gray-400">.env</code>{" "}
+            file. It is only needed once, for this first sign-in.
+          </p>
+        </div>
+      )}
 
       {plexConnected && plexUsername && (
         <div className="bg-green-500/10 border border-green-500/50 rounded-lg p-3 mb-4">
@@ -75,7 +89,7 @@ export default function PlexStep({
             disabled={loading}
             className="flex-1 bg-decidarr-primary text-black font-semibold py-3 px-6 rounded-lg hover:bg-decidarr-primary/90 transition-colors disabled:opacity-50 flex items-center justify-center"
           >
-            {loading ? <LoadingSpinner size="sm" /> : 'Sign in with Plex'}
+            {loading ? <LoadingSpinner size="sm" /> : "Sign in with Plex"}
           </button>
         ) : (
           <button

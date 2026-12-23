@@ -256,8 +256,8 @@ export function createApiClient(transport: Transport) {
       getCurrentUser: () => transport.request<AuthMeResponse>('/auth/me'),
       startPlexLogin: (headers?: Record<string, string>) =>
         transport.request<PlexLoginStartResponse>('/auth/plex/start', { method: 'POST', headers }),
-      pollPlexLogin: (state: string) =>
-        transport.request<PlexLoginPollResponse>('/auth/plex/poll', { query: { state } }),
+      pollPlexLogin: (state: string, headers?: Record<string, string>) =>
+        transport.request<PlexLoginPollResponse>('/auth/plex/poll', { query: { state }, headers }),
       refreshSession: () => transport.request<RefreshSessionResponse>('/auth/refresh', { method: 'POST' }),
       logout: () => transport.request<MessageResponse>('/auth/logout', { method: 'DELETE' }),
     },

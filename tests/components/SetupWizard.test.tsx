@@ -14,11 +14,14 @@ const { settingsApi, authApi } = vi.hoisted(() => ({
   },
 }));
 
+const { setStoredSetupSecret } = vi.hoisted(() => ({ setStoredSetupSecret: vi.fn() }));
+
 vi.mock('@/lib/api', () => ({
   settingsApi,
   authApi,
   formatPlexLoginError: (err: Error) => err.message,
-  setStoredSetupSecret: vi.fn(),
+  setStoredSetupSecret,
+  LOGIN_ERROR_MESSAGES: { SETUP_SECRET_MISSING: 'Enter the setup key.' },
 }));
 
 describe('SetupWizard TMDB validation gate', () => {
@@ -36,7 +39,7 @@ describe('SetupWizard TMDB validation gate', () => {
       user: { username: 'testuser' },
     });
 
-    render(<SetupWizard onComplete={vi.fn()} />);
+    render(<SetupWizard onComplete={vi.fn()} setupSecretRequired={false} />);
     await user.click(screen.getByRole('button', { name: /get started/i }));
     await user.click(screen.getByRole('button', { name: /sign in with plex/i }));
 
@@ -66,7 +69,7 @@ describe('SetupWizard TMDB validation gate', () => {
     authApi.startPlexLogin.mockResolvedValue({ authUrl: 'https://plex.tv', state: 'state-1' });
     authApi.pollPlexLogin.mockResolvedValue({ authorized: true, success: true, user: { username: 'testuser' } });
 
-    render(<SetupWizard onComplete={vi.fn()} />);
+    render(<SetupWizard onComplete={vi.fn()} setupSecretRequired={false} />);
     await user.click(screen.getByRole('button', { name: /get started/i }));
     await user.click(screen.getByRole('button', { name: /sign in with plex/i }));
     await user.click(screen.getByRole('button', { name: /back/i }));
@@ -74,5 +77,43 @@ describe('SetupWizard TMDB validation gate', () => {
 
     expect(authApi.pollPlexLogin).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /get started/i })).toBeInTheDocument();
+  });
+});
+
+describe('SetupWizard setup key', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    authApi.startPlexLogin.mockResolvedValue({ authUrl: 'https://plex.tv', state: 'state-1' });
+    authApi.pollPlexLogin.mockResolvedValue({ authorized: false });
+  });
+
+  it('hides the setup key when the server does not ask for one', async () => {
+    const user = userEvent.setup();
+    render(<SetupWizard onComplete={vi.fn()} setupSecretRequired={false} />);
+    await user.click(screen.getByRole('button', { name: /get started/i }));
+
+    expect(screen.queryByLabelText(/setup key/i)).not.toBeInTheDocument();
+  });
+
+  it('says the key is needed, and does not start Plex sign-in, when the box is empty', async () => {
+    const user = userEvent.setup();
+    render(<SetupWizard onComplete={vi.fn()} setupSecretRequired />);
+    await user.click(screen.getByRole('button', { name: /get started/i }));
+    await user.click(screen.getByRole('button', { name: /sign in with plex/i }));
+
+    expect(screen.getByText('Enter the setup key.')).toBeInTheDocument();
+    expect(authApi.startPlexLogin).not.toHaveBeenCalled();
+    expect(setStoredSetupSecret).toHaveBeenLastCalledWith('');
+  });
+
+  it('stores the typed key and starts Plex sign-in', async () => {
+    const user = userEvent.setup();
+    render(<SetupWizard onComplete={vi.fn()} setupSecretRequired />);
+    await user.click(screen.getByRole('button', { name: /get started/i }));
+    await user.type(screen.getByLabelText(/setup key/i), 'the-setup-key-0123');
+    await user.click(screen.getByRole('button', { name: /sign in with plex/i }));
+
+    expect(setStoredSetupSecret).toHaveBeenLastCalledWith('the-setup-key-0123');
+    await waitFor(() => expect(authApi.startPlexLogin).toHaveBeenCalled());
   });
 });

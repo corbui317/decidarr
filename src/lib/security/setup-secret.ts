@@ -106,6 +106,15 @@ export async function assertSetupSecretAllowed(
   }
 
   const provided = extractSetupSecret(request);
+  if (!provided) {
+    // No key at all is not a guess, so it does not count against the rate limit.
+    return {
+      ok: false,
+      status: 403,
+      error: 'Setup key required',
+      code: 'SETUP_SECRET_MISSING',
+    };
+  }
   if (validateSetupSecret(provided)) {
     return { ok: true };
   }

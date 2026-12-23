@@ -28,7 +28,9 @@ describe('formatPlexLoginError', () => {
         'PLEX_UNAVAILABLE',
         'RATE_LIMITED',
         'SERVER_MISCONFIGURED',
+        'SETUP_SECRET_MISSING',
         'SETUP_SECRET_REQUIRED',
+        'SETUP_SECRET_TOO_SHORT',
       ].sort()
     );
   });

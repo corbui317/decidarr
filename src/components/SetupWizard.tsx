@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { settingsApi, setStoredSetupSecret } from '@/lib/api';
+import { settingsApi, setStoredSetupSecret, LOGIN_ERROR_MESSAGES } from '@/lib/api';
 import { usePlexSignIn } from '@/hooks/usePlexSignIn';
 import StepIndicator from './setup/StepIndicator';
 import WelcomeStep from './setup/WelcomeStep';
@@ -11,11 +11,13 @@ import CompleteStep from './setup/CompleteStep';
 
 interface SetupWizardProps {
   onComplete: () => void;
+  /** From GET /api/settings/status: the server wants DECIDARR_SETUP_SECRET before the first sign-in. */
+  setupSecretRequired: boolean;
 }
 
 type Step = 'welcome' | 'plex' | 'tmdb' | 'complete';
 
-export default function SetupWizard({ onComplete }: SetupWizardProps) {
+export default function SetupWizard({ onComplete, setupSecretRequired }: SetupWizardProps) {
   const [step, setStep] = useState<Step>('welcome');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,8 +26,11 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
   const [tmdbApiKey, setTmdbApiKey] = useState('');
   const [tmdbValid, setTmdbValid] = useState<boolean | null>(null);
   const [setupSecret, setSetupSecret] = useState('');
+  const [setupSecretError, setSetupSecretError] = useState<string | null>(null);
 
   const plexSignIn = usePlexSignIn((user) => {
+    // Setup is complete once the owner signs in, so the key is never needed again.
+    setStoredSetupSecret('');
     setPlexConnected(true);
     setPlexUsername(user.username);
     setError(null);
@@ -33,9 +38,14 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
   }, 'Plex sign-in failed');
 
   const handlePlexOAuth = () => {
-    if (setupSecret.trim()) {
-      setStoredSetupSecret(setupSecret.trim());
+    // Always store what is typed now, empty included, so an earlier key is never sent instead.
+    setStoredSetupSecret(setupSecretRequired ? setupSecret : '');
+    if (setupSecretRequired && !setupSecret.trim()) {
+      plexSignIn.cancel();
+      setSetupSecretError(LOGIN_ERROR_MESSAGES.SETUP_SECRET_MISSING);
+      return;
     }
+    setSetupSecretError(null);
     plexSignIn.start();
   };
 
@@ -90,9 +100,13 @@ export default function SetupWizard({ onComplete }: SetupWizardProps) {
 
         {step === 'plex' && (
           <PlexStep
-            error={plexSignIn.error}
+            error={setupSecretError ?? plexSignIn.error}
+            setupSecretRequired={setupSecretRequired}
             setupSecret={setupSecret}
-            onSetupSecretChange={setSetupSecret}
+            onSetupSecretChange={(value) => {
+              setSetupSecret(value);
+              setSetupSecretError(null);
+            }}
             plexConnected={plexConnected}
             plexUsername={plexUsername}
             loading={plexSignIn.waiting}
