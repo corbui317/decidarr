@@ -4,7 +4,7 @@ import { route } from '@/lib/request/route';
 import { getOrCreateSettings } from '@/lib/models/Settings';
 import { User, USER_TOKEN_FIELDS, userTokenLocation } from '@/lib/models/User';
 import { decryptSecret } from '@/lib/secrets';
-import { isSetupSecretRequired, getConfiguredSetupSecret } from '@/lib/security/setup-secret';
+import { getConfiguredSetupSecret } from '@/lib/security/setup-secret';
 
 // Reads the session and database on every request; never prerender at build time.
 export const dynamic = 'force-dynamic';
@@ -46,6 +46,7 @@ export const GET = route({ access: 'public', response: settingsStatusResponseSch
     hasPlexToken,
     hasPlexServer,
     hasTmdbKey: !!tmdbApiKey(settings),
-    setupSecretRequired: !setupComplete && isSetupSecretRequired() && !!getConfiguredSetupSecret(),
+    // Mirrors assertSetupSecretAllowed: a configured key gates sign-in until setup completes.
+    setupSecretRequired: !settings.setupComplete && !!getConfiguredSetupSecret(),
   });
 });

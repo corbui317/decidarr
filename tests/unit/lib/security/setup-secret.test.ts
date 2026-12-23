@@ -61,13 +61,15 @@ describe('setup secret guard', () => {
   it('requires a matching configured secret while setup is incomplete', async () => {
     vi.stubEnv('DECIDARR_SETUP_SECRET', 'expected-setup-secret');
 
-    const denied = await assertSetupSecretAllowed(new Request('http://localhost/setup'));
+    const missing = await assertSetupSecretAllowed(new Request('http://localhost/setup'));
+    const denied = await assertSetupSecretAllowed(setupRequest('wrong-setup-secret-123'));
     const allowed = await assertSetupSecretAllowed(
       new Request('http://localhost/setup', {
         headers: { [setupSecretHeaderName()]: 'expected-setup-secret' },
       })
     );
 
+    expect(missing).toMatchObject({ ok: false, status: 403, code: 'SETUP_SECRET_MISSING' });
     expect(denied).toMatchObject({ ok: false, status: 403, code: 'INVALID_SETUP_SECRET' });
     expect(allowed).toEqual({ ok: true });
   });

@@ -11,7 +11,7 @@ import LoadingSpinner from '@/components/LoadingSpinner';
 
 export default function Home() {
   const { isAuthenticated, loading: authLoading, unreachable, login, setAuthenticatedUser } = useAuth();
-  const { configured, loading: appLoading, unreachable: statusUnreachable, checkStatus } = useApp();
+  const { configured, status, loading: appLoading, unreachable: statusUnreachable, checkStatus } = useApp();
   const router = useRouter();
   const [showReconfigure, setShowReconfigure] = useState(false);
 
@@ -34,6 +34,7 @@ export default function Home() {
   if (!configured || showReconfigure) {
     return (
       <SetupWizard
+        setupSecretRequired={status?.setupSecretRequired ?? false}
         onComplete={async () => {
           setShowReconfigure(false);
           // Refresh status so configured=true, then re-check auth for the new cookie

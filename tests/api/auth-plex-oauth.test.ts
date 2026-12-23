@@ -97,7 +97,22 @@ describe('Plex OAuth API routes', () => {
     const body = await res.json();
 
     expect(res.status).toBe(403);
-    expect(body.code).toBe('INVALID_SETUP_SECRET');
+    expect(body.code).toBe('SETUP_SECRET_MISSING');
+    expect(getTestCookie(OAUTH_STATE_COOKIE)).toBeUndefined();
+  });
+
+  it('POST /api/auth/plex/start rejects a wrong setup secret before setup', async () => {
+    vi.stubEnv('DECIDARR_SETUP_SECRET', 'expected-setup-secret');
+
+    const res = await oauthStartPost(
+      new Request('http://localhost/api/auth/plex/start', {
+        method: 'POST',
+        headers: { 'X-Decidarr-Setup-Secret': 'wrong-setup-secret-123' },
+      })
+    );
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe('INVALID_SETUP_SECRET');
     expect(getTestCookie(OAUTH_STATE_COOKIE)).toBeUndefined();
   });
 
@@ -246,7 +261,7 @@ describe('Plex OAuth API routes', () => {
     const body = await res.json();
 
     expect(res.status).toBe(403);
-    expect(body.code).toBe('INVALID_SETUP_SECRET');
+    expect(body.code).toBe('SETUP_SECRET_MISSING');
     expect(pinPolls()).toEqual([]);
   });
 });

@@ -220,7 +220,7 @@ describe('Mobile auth hardening (spec #1 rules on the mobile routes)', () => {
 
       const rejected = await startPost(startRequest());
       expect(rejected.status).toBe(403);
-      expect((await rejected.json()).code).toBe('INVALID_SETUP_SECRET');
+      expect((await rejected.json()).code).toBe('SETUP_SECRET_MISSING');
       expect(pinsCreated()).toEqual([]);
 
       const allowed = await startPost(

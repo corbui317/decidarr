@@ -30,16 +30,17 @@ export type {
 } from '@decidarr/api-contracts';
 
 const API_BASE = '/api';
-const SETUP_SECRET_STORAGE_KEY = 'decidarr_setup_secret';
+// The setup key lives only in this page's memory: never in web storage, where it would sit in
+// clear text, and a reload asks for it again. It is needed only for the first sign-in.
+let setupSecret: string | null = null;
 
 export function getStoredSetupSecret(): string | null {
-  if (typeof sessionStorage === 'undefined') return null;
-  return sessionStorage.getItem(SETUP_SECRET_STORAGE_KEY);
+  return setupSecret;
 }
 
+/** Keeps the setup key for this page's sign-in; an empty key clears it, so a stale one is never sent. */
 export function setStoredSetupSecret(secret: string): void {
-  if (typeof sessionStorage === 'undefined') return;
-  sessionStorage.setItem(SETUP_SECRET_STORAGE_KEY, secret);
+  setupSecret = secret.trim() || null;
 }
 
 function setupSecretHeaders(): Record<string, string> {
@@ -91,7 +92,11 @@ export const LOGIN_ERROR_MESSAGES: Record<LoginErrorCode, string> = {
   INVALID_OAUTH_PIN: 'Sign-in could not be verified. Please start sign-in again.',
   INVALID_OAUTH_STATE: 'Sign-in could not be verified. Please start sign-in again.',
   SETUP_SECRET_REQUIRED: 'Setup is locked until the server owner sets DECIDARR_SETUP_SECRET.',
-  INVALID_SETUP_SECRET: 'The setup secret is incorrect.',
+  SETUP_SECRET_TOO_SHORT:
+    "Setup is locked: DECIDARR_SETUP_SECRET in the server's .env must be at least 16 characters.",
+  SETUP_SECRET_MISSING: "Enter the setup key. It is DECIDARR_SETUP_SECRET in the server's .env file.",
+  INVALID_SETUP_SECRET:
+    "The setup key is incorrect. Check DECIDARR_SETUP_SECRET in the server's .env file.",
   LOGIN_FAILED: 'Sign-in failed. Please try again.',
 };
 
@@ -156,17 +161,33 @@ const authConvertingTransport: Transport = {
 };
 
 const client = createApiClient(authConvertingTransport);
+
+/** A key the server rejected is dropped, so a later attempt never sends it again unseen. */
+function forgetRejectedSetupSecret(error: unknown): void {
+  if (error instanceof ApiError && error.code === 'INVALID_SETUP_SECRET') {
+    setStoredSetupSecret('');
+  }
+}
 // Plex sign-in happens before any session exists, so a 401 there is not an AuthError;
 // it is converted to PlexLoginError below instead.
 const loginClient = createApiClient(transport);
 
 export const authApi = {
   getCurrentUser: () => client.auth.getCurrentUser(),
-  startPlexLogin: () => loginClient.auth.startPlexLogin(setupSecretHeaders()),
+  startPlexLogin: async () => {
+    try {
+      return await loginClient.auth.startPlexLogin(setupSecretHeaders());
+    } catch (error) {
+      forgetRejectedSetupSecret(error);
+      throw error;
+    }
+  },
   pollPlexLogin: async (state: string) => {
     try {
-      return await loginClient.auth.pollPlexLogin(state);
+      // The poll is gated by the setup key too while setup is incomplete, like the start.
+      return await loginClient.auth.pollPlexLogin(state, setupSecretHeaders());
     } catch (error) {
+      forgetRejectedSetupSecret(error);
       if (error instanceof ApiError) {
         throw new PlexLoginError(error.message, error.status, error.code);
       }
