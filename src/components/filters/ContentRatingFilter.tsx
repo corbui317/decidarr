@@ -17,13 +17,13 @@ export default function ContentRatingFilter({
 
   return (
     <div>
-      <label className="block text-sm font-medium text-gray-400 mb-2">
+      <label className="label">
         Age Rating
         {selectedContentRatings.length > 0 && (
           <span className="ml-2 text-decidarr-primary">({selectedContentRatings.length})</span>
         )}
         {dataAvailability < 80 && (
-          <span className="ml-2 text-yellow-500 text-xs" title="Percentage of items with age rating data">
+          <span className="ml-2 text-decidarr-warning text-xs" title="Percentage of items with age rating data">
             ({dataAvailability}% have data)
           </span>
         )}
@@ -35,11 +35,7 @@ export default function ContentRatingFilter({
             type="button"
             onClick={() => onToggleContentRating(rating)}
             aria-pressed={selectedContentRatings.includes(rating)}
-            className={`hit-slop px-3 py-1 rounded-full text-sm transition ${
-              selectedContentRatings.includes(rating)
-                ? 'bg-decidarr-primary text-decidarr-dark'
-                : 'bg-decidarr-dark text-gray-300 hover:text-white'
-            }`}
+            className="chip hit-slop"
           >
             {displayContentRating(rating)}
           </button>

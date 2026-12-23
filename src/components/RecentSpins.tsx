@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Film, Tv, X } from 'lucide-react';
 import { spinHistoryApi, SpinHistoryEntry } from '@/lib/api';
 import { episodeCode } from '@decidarr/api-contracts';
 import { plexImageUrl } from '@/lib/plex-image';
@@ -16,8 +17,9 @@ interface RecentSpinsProps {
 function SpinThumb({ entry }: { entry: SpinHistoryEntry }) {
   const imageUrl = entry.posterUrl || plexImageUrl(entry.thumbPath) || null;
   const [failed, setFailed] = useState(false);
+  const TypeIcon = entry.mediaType === 'show' ? Tv : Film;
   return (
-    <div className="w-10 h-14 flex-shrink-0 rounded overflow-hidden bg-decidarr-dark flex items-center justify-center">
+    <div className="w-10 h-14 flex-shrink-0 rounded overflow-hidden bg-decidarr-well flex items-center justify-center">
       {imageUrl && !failed ? (
         // eslint-disable-next-line @next/next/no-img-element -- Plex images come from the cookie-authenticated /api/plex/image proxy, which the next/image optimizer cannot fetch
         <img
@@ -29,7 +31,7 @@ function SpinThumb({ entry }: { entry: SpinHistoryEntry }) {
           onError={() => setFailed(true)}
         />
       ) : (
-        <span className="text-lg">{entry.mediaType === 'show' ? '📺' : '🎬'}</span>
+        <TypeIcon className="h-4 w-4 text-decidarr-text-muted" aria-hidden="true" />
       )}
     </div>
   );
@@ -90,23 +92,23 @@ export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: Re
 
   if (loading) {
     return (
-      <div className="bg-decidarr-secondary rounded-xl p-4">
-        <h3 className={`text-sm font-medium text-gray-400 ${skeletonRows > 0 ? 'mb-3' : 'mb-2'}`}>Recent Spins</h3>
+      <div className="card">
+        <h3 className={`font-semibold ${skeletonRows > 0 ? 'mb-3' : 'mb-2'}`}>Recent Spins</h3>
         {skeletonRows > 0 ? (
-          <ul className="space-y-2" aria-hidden="true">
+          <ul className="divide-y divide-decidarr-border" aria-hidden="true">
             {Array.from({ length: skeletonRows }, (_, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1 p-2 rounded-lg bg-decidarr-dark/50">
-                <div className="w-10 h-14 flex-shrink-0 rounded bg-decidarr-dark animate-pulse" />
-                <div className="flex-1 min-w-[8rem] space-y-1">
-                  <div className="h-5 w-2/3 rounded bg-decidarr-dark animate-pulse" />
-                  <div className="h-4 w-1/3 rounded bg-decidarr-dark animate-pulse" />
+              <li key={i} className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 py-2">
+                <div className="w-10 h-14 flex-shrink-0 rounded bg-decidarr-well animate-pulse" />
+                <div className="flex-1 min-w-[6.5rem] space-y-1">
+                  <div className="h-5 w-2/3 rounded bg-decidarr-well animate-pulse" />
+                  <div className="h-4 w-1/3 rounded bg-decidarr-well animate-pulse" />
                 </div>
-                <div className="w-full h-[44px] sm:w-auto" />
+                <div className="h-[44px]" />
               </li>
             ))}
           </ul>
         ) : (
-          <div className="h-5 w-1/2 rounded bg-decidarr-dark animate-pulse" aria-hidden="true" />
+          <div className="h-5 w-1/2 rounded bg-decidarr-well animate-pulse" aria-hidden="true" />
         )}
         <p className="sr-only" role="status">Loading recent spins</p>
       </div>
@@ -115,46 +117,46 @@ export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: Re
 
   if (error) {
     return (
-      <div className="bg-decidarr-secondary rounded-xl p-4">
-        <h3 className="text-sm font-medium text-gray-400 mb-2">Recent Spins</h3>
-        <p className="text-gray-500 text-sm">{error}</p>
+      <div className="card">
+        <h3 className="font-semibold mb-2">Recent Spins</h3>
+        <p className="text-decidarr-text-muted text-sm">{error}</p>
       </div>
     );
   }
 
   if (items.length === 0) {
     return (
-      <div className="bg-decidarr-secondary rounded-xl p-4">
-        <h3 className="text-sm font-medium text-gray-400 mb-2">Recent Spins</h3>
-        <p className="text-gray-500 text-sm">No spins recorded yet.</p>
+      <div className="card">
+        <h3 className="font-semibold mb-2">Recent Spins</h3>
+        <p className="text-decidarr-text-muted text-sm">No spins recorded yet.</p>
       </div>
     );
   }
 
   return (
-    <div className="bg-decidarr-secondary rounded-xl p-4">
-      <h3 className="text-sm font-medium text-gray-400 mb-3">Recent Spins</h3>
-      <ul className="space-y-2">
+    <div className="card">
+      <h3 className="font-semibold mb-3">Recent Spins</h3>
+      <ul className="divide-y divide-decidarr-border">
         {items.map((entry) => (
           <li
             key={entry._id}
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 p-2 rounded-lg bg-decidarr-dark/50 hover:bg-decidarr-dark transition-colors"
+            className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 py-2"
           >
             <SpinThumb entry={entry} />
-            <div className="flex-1 min-w-[8rem]">
-              <p dir="auto" title={entry.title} className="text-white text-sm font-medium truncate">{entry.title}</p>
-              <p className="text-gray-500 text-xs">
+            <div className="flex-1 min-w-[6.5rem]">
+              <p dir="auto" title={entry.title} className="text-decidarr-text text-sm font-medium truncate">{entry.title}</p>
+              <p className="text-decidarr-text-muted text-xs">
                 {entry.episode && episodeCode(entry.episode) ? `${episodeCode(entry.episode)} · ` : ''}
                 {entry.year ? `${entry.year} · ` : ''}
                 {formatRelativeTime(entry.spunAt)}
               </p>
             </div>
-            <div className="flex w-full items-center justify-end gap-1 sm:w-auto sm:flex-shrink-0">
+            <div className="flex flex-shrink-0 items-center">
               {Boolean(entry.filtersSnapshot) && onReapply && (
                 <button
                   type="button"
                   onClick={() => onReapply(entry)}
-                  className="touch-target px-2 text-xs text-decidarr-primary hover:text-decidarr-accent transition-colors"
+                  className="btn btn-ghost !px-2 text-xs"
                   title="Reapply filters"
                 >
                   Filters
@@ -164,7 +166,7 @@ export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: Re
                 <button
                   type="button"
                   onClick={() => onRevisit(entry)}
-                  className="touch-target px-2 text-xs text-gray-400 hover:text-white transition-colors"
+                  className="btn btn-ghost !px-2 text-xs"
                   title="View result"
                 >
                   View
@@ -173,11 +175,11 @@ export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: Re
               <button
                 type="button"
                 onClick={() => handleDelete(entry._id)}
-                className="touch-target px-2 text-xs text-gray-500 hover:text-red-400 transition-colors"
+                className="btn btn-ghost w-11 !px-0 hover:!text-decidarr-error"
                 title="Remove from history"
                 aria-label={`Remove ${entry.title} from history`}
               >
-                ✕
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           </li>

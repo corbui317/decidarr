@@ -18,7 +18,7 @@ export default function CollectionsFilter({
 
   return (
     <div>
-      <label className="block text-sm font-medium text-gray-400 mb-2">
+      <label className="label">
         Collections
         {selectedCollections.length > 0 && (
           <span className="ml-2 text-decidarr-primary">({selectedCollections.length})</span>
@@ -31,11 +31,7 @@ export default function CollectionsFilter({
             type="button"
             onClick={() => onToggleCollection(collection.ratingKey)}
             aria-pressed={selectedCollections.includes(collection.ratingKey)}
-            className={`hit-slop px-3 py-1 rounded-full text-sm transition ${
-              selectedCollections.includes(collection.ratingKey)
-                ? 'bg-decidarr-primary text-decidarr-dark'
-                : 'bg-decidarr-dark text-gray-300 hover:text-white'
-            }`}
+            className="chip hit-slop"
             title={formatCount(collection.childCount, 'item')}
           >
             {collection.title}

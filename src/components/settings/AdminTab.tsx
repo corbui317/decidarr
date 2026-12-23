@@ -77,7 +77,7 @@ export default function AdminTab() {
   if (!isAdmin) {
     return (
       <div id="tab-panel-admin" role="tabpanel" className="p-4">
-        <div className="bg-red-500/10 border border-red-500/50 rounded-lg p-3 text-red-400 text-sm">
+        <div className="bg-decidarr-error/10 border border-decidarr-error/40 rounded-lg p-3 text-decidarr-error text-sm">
           Admin access required to manage users
         </div>
       </div>
@@ -87,12 +87,12 @@ export default function AdminTab() {
   return (
     <div id="tab-panel-admin" role="tabpanel" className="space-y-4">
       {error && (
-        <div className="bg-red-500/10 border border-red-500/50 rounded-lg p-3 text-red-400 text-sm">
+        <div className="bg-decidarr-error/10 border border-decidarr-error/40 rounded-lg p-3 text-decidarr-error text-sm">
           {error}
         </div>
       )}
       {success && (
-        <div className="bg-green-500/10 border border-green-500/50 rounded-lg p-3 text-green-400 text-sm">
+        <div className="bg-decidarr-success/10 border border-decidarr-success/40 rounded-lg p-3 text-decidarr-success text-sm">
           {success}
         </div>
       )}
@@ -102,7 +102,7 @@ export default function AdminTab() {
       </p>
 
       {friendsProblem && (
-        <div role="status" className="bg-amber-500/10 border border-amber-500/50 rounded-lg p-3 text-amber-400 text-sm">
+        <div role="status" className="bg-decidarr-warning/10 border border-decidarr-warning/40 rounded-lg p-3 text-decidarr-warning text-sm">
           {friendsProblem === 'sign_in' ? (
             <>
               Your Friends could not be loaded because your Plex sign-in has stopped working. Only people

@@ -2,6 +2,7 @@ import { vi, describe, it, expect, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import SpinAnimationPlayer from '@/components/SpinAnimationPlayer';
 import { RouletteAnimation } from '@/components/animations/roulette';
+import { WheelOfFortuneAnimation } from '@/components/animations/wheel';
 import { getSlotsRunMs, SlotsAnimation } from '@/components/animations/slots';
 
 vi.mock('framer-motion', () => ({
@@ -28,6 +29,23 @@ describe('landed frames', () => {
     expect(screen.queryByTitle('Inception')).not.toBeInTheDocument();
     rerender(<RouletteAnimation result={result} progress={1} />);
     expect(screen.getByTitle('Inception')).toHaveTextContent('Inception');
+  });
+
+  it('wheel names the pick only once landed', () => {
+    const { container, rerender } = render(<WheelOfFortuneAnimation result={result} progress={0.9} />);
+    expect(container.innerHTML).not.toContain('Inception');
+    expect(screen.getAllByText('Lady Luck').length).toBeGreaterThan(0);
+    rerender(<WheelOfFortuneAnimation result={result} progress={1} />);
+    expect(container).toHaveTextContent('Inception');
+    expect(screen.queryByText('Lady Luck')).not.toBeInTheDocument();
+  });
+
+  it('roulette shows the poster only once landed', () => {
+    const withPoster = { ...result, posterUrl: 'https://image.test/inception.jpg' };
+    const { container, rerender } = render(<RouletteAnimation result={withPoster} progress={0.9} />);
+    expect(container.querySelector('image')).toHaveAttribute('opacity', '0');
+    rerender(<RouletteAnimation result={withPoster} progress={1} />);
+    expect(container.querySelector('image')).toHaveAttribute('opacity', '1');
   });
 
   it('slots keeps its run lengths: the last reel stops 400 ms after the first', () => {

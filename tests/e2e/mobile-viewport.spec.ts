@@ -45,6 +45,32 @@ for (const viewport of MOBILE_VIEWPORTS) {
       await assertMinTouchTarget(page, 'button[aria-label="Spin for a random pick"]', 'Spin button');
     });
 
+    test('SPIN stays in the thumb zone and setup steps aside for the pick', async ({ page }) => {
+      test.setTimeout(60000);
+      const movies = page.getByRole('group', { name: 'Movies' }).getByRole('button', { name: 'Movies', exact: true });
+      await movies.click();
+      await page.getByRole('button', { name: /Filters/ }).click();
+      const spin = page.getByRole('button', { name: 'Spin for a random pick' });
+      await expect(spin).toBeEnabled({ timeout: 15000 });
+      // The open filter panel is taller than the screen; the button is on screen all the same.
+      await expect(spin).toBeInViewport({ ratio: 1 });
+      await spin.click();
+
+      await expect(page.getByText('Your fate has been decided!')).toBeInViewport({ timeout: 20000 });
+      await expect(page.getByRole('button', { name: 'Spin Again' })).toBeInViewport({ ratio: 1 });
+      await expect(movies).toBeHidden();
+      await assertNoHorizontalOverflow(page);
+      await page.getByRole('button', { name: 'Choose playback device' }).click();
+      const desktopApp = page.getByRole('button', { name: /Desktop App/ });
+      await expect(desktopApp).toBeVisible();
+      const box = (await desktopApp.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Back to Machine' }).click();
+      await expect(movies).toHaveAttribute('aria-pressed', 'true');
+    });
+
     test('settings modal opens and fits viewport', async ({ page }) => {
       await page.getByRole('button', { name: 'Settings' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
@@ -122,7 +148,7 @@ test.describe('Native feel on a touch phone', () => {
     expect(state.userSelect).toBe('none');
     expect(state.touchAction).toBe('manipulation');
     expect(state.overscroll).toBe('none');
-    expect(state.themeColor).toBe('#1a1a2e');
+    expect(state.themeColor).toBe('#19171c');
     expect(state.ungatedHover, 'every :hover rule sits inside @media (hover: hover)').toBe(0);
   });
 

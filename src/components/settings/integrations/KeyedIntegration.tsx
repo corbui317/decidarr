@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import type { SettingsResponse } from '@/lib/api';
 import { normalizeUrl } from '@/lib/security/normalize-url';
-import { inputClass, inputStyle, labelClass } from '../shared';
+import { inputClass, labelClass } from '../shared';
 
 export interface IntegrationPanelProps {
   settings: SettingsResponse | null;
@@ -138,7 +138,6 @@ export default function KeyedIntegration({
           }}
           placeholder={urlPlaceholder}
           className={inputClass}
-          style={inputStyle}
         />
       </div>
 
@@ -155,7 +154,6 @@ export default function KeyedIntegration({
           placeholder={keepsKey ? 'Leave blank to keep the stored key' : `Enter ${name} API key`}
           aria-describedby={keyHint ? `${id}-api-key-hint` : undefined}
           className={inputClass}
-          style={inputStyle}
         />
         {keyHint && (
           <p id={`${id}-api-key-hint`} className="text-decidarr-text-muted text-xs mt-2">{keyHint}</p>
@@ -170,7 +168,7 @@ export default function KeyedIntegration({
             checked={checked}
             disabled={busy === 'saving'}
             onChange={(e) => setChecked(e.target.checked)}
-            className="rounded border-decidarr-border bg-decidarr-surface text-decidarr-primary focus:ring-decidarr-primary focus:ring-offset-decidarr-dark"
+            className="w-4 h-4 accent-decidarr-primary"
           />
           <span className={labelClass} style={{ marginBottom: 0 }}>{checkboxLabel}</span>
         </label>
@@ -180,9 +178,9 @@ export default function KeyedIntegration({
       {result && (
         <div
           role="status"
-          className={`border rounded-lg p-3 ${result.ok ? 'bg-green-500/10 border-green-500/50' : 'bg-red-500/10 border-red-500/50'}`}
+          className={`border rounded-lg p-3 ${result.ok ? 'bg-decidarr-success/10 border-decidarr-success/40' : 'bg-decidarr-error/10 border-decidarr-error/40'}`}
         >
-          <p className={`text-sm ${result.ok ? 'text-green-400' : 'text-red-400'}`}>{result.message}</p>
+          <p className={`text-sm ${result.ok ? 'text-decidarr-success' : 'text-decidarr-error'}`}>{result.message}</p>
         </div>
       )}
 
@@ -191,7 +189,7 @@ export default function KeyedIntegration({
           type="button"
           onClick={handleTest}
           disabled={busy !== null || !canTest}
-          className="flex-1 bg-decidarr-surface text-decidarr-text font-medium py-2 px-4 min-h-[44px] rounded-lg border border-decidarr-border hover:border-decidarr-primary transition-colors disabled:opacity-50"
+          className="btn btn-secondary flex-1"
         >
           {busy === 'testing' ? 'Testing...' : 'Test Connection'}
         </button>
@@ -199,7 +197,7 @@ export default function KeyedIntegration({
           type="button"
           onClick={handleSave}
           disabled={busy !== null || !canSave}
-          className="flex-1 bg-decidarr-primary text-black font-medium py-2 px-4 min-h-[44px] rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
+          className="btn btn-primary flex-1"
         >
           {busy === 'saving' ? 'Saving...' : 'Save'}
         </button>

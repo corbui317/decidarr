@@ -179,8 +179,15 @@ describe('Plinko board', () => {
     expect(slots()[slot]).toBe('Heat');
   });
 
+  it('shows a gambling phrase in every slot, and no title, until the ball lands', () => {
+    const { slots } = renderBoard({ otherTitles: OTHERS.slice(0, 2) });
+    frame(START + 500);
+    expect(slots()).toEqual(['All in', 'Hit me', 'Ante up', 'Lucky 7', 'Aces up', 'Go big', 'Roll ’em']);
+  });
+
   it('shows the other titles in the other slots, in order', () => {
     const { slots } = renderBoard({ slot: 2 });
+    frame(AFTER_END);
     expect(slots()).toEqual(['Alien', 'Brazil', 'Heat', 'Casino', 'Dune', 'Eraserhead', 'Fargo']);
   });
 
@@ -189,8 +196,8 @@ describe('Plinko board', () => {
     ['a pool of one', [], ['', '', '', 'Heat', '', '', '']],
   ])('leaves the extra slots empty for %s, with no placeholder labels', (_name, otherTitles, expected) => {
     const { container, slots } = renderBoard({ otherTitles });
-    expect(slots()).toEqual(expected);
     frame(AFTER_END);
+    expect(slots()).toEqual(expected);
     expect(container.textContent).not.toMatch(/Slot \d/);
   });
 

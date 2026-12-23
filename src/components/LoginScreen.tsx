@@ -1,6 +1,8 @@
 'use client';
 
 import type { AuthUser } from '@/lib/api';
+import { LoaderCircle } from 'lucide-react';
+import Logo from '@/components/Logo';
 import { usePlexSignIn } from '@/hooks/usePlexSignIn';
 
 interface LoginScreenProps {
@@ -12,16 +14,16 @@ export default function LoginScreen({ onLoginSuccess, onReconfigure }: LoginScre
   const { start, waiting, error } = usePlexSignIn(onLoginSuccess, 'Login was not completed');
 
   return (
-    <div className="min-h-dvh flex items-center justify-center bg-decidarr-dark px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+    <div className="min-h-dvh flex items-center justify-center stage px-4 pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
       <div className="w-full max-w-md">
         <div className="bg-decidarr-secondary rounded-2xl shadow-2xl border border-decidarr-border p-8 text-center">
-          <div className="text-6xl mb-4">🎰</div>
-          <h1 className="text-3xl font-bold text-decidarr-primary mb-1">Decidarr</h1>
+          <Logo className="mx-auto mb-4 h-16 w-16" />
+          <h1 className="font-display text-3xl font-extrabold mb-1">Decidarr</h1>
           <p className="text-decidarr-text-muted text-sm mb-8">Plex Movie Roulette</p>
 
           {error && (
-            <div className="bg-red-500/10 border border-red-500/50 rounded-lg p-3 mb-4 text-left">
-              <p className="text-red-400 text-sm">{error}</p>
+            <div className="bg-decidarr-error/10 border border-decidarr-error/40 rounded-lg p-3 mb-4 text-left">
+              <p className="text-decidarr-error text-sm">{error}</p>
             </div>
           )}
 
@@ -29,16 +31,11 @@ export default function LoginScreen({ onLoginSuccess, onReconfigure }: LoginScre
             <button
               onClick={start}
               disabled={waiting}
-              className="touch-target w-full bg-decidarr-primary text-decidarr-dark font-bold py-3 px-6 rounded-xl
-                         hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed
-                         flex items-center justify-center gap-2"
+              className="btn btn-primary w-full"
             >
               {waiting ? (
                 <>
-                  <svg className="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                  </svg>
+                  <LoaderCircle className="h-5 w-5 animate-spin" aria-hidden="true" />
                   Waiting for Plex authorization...
                 </>
               ) : (

@@ -66,8 +66,7 @@ export default function SpinAnimationPlayer({
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         onClick={skip}
-        className="mt-8 px-6 py-2 rounded-lg border border-gray-600 text-gray-300
-                   hover:border-decidarr-primary hover:text-white transition-colors text-sm"
+        className="btn btn-secondary mt-8 text-sm"
       >
         Skip (Esc)
       </motion.button>

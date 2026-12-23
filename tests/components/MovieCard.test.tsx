@@ -34,7 +34,7 @@ describe('MovieCard hero image', () => {
 
     fireEvent.error(poster);
     expect(screen.queryByRole('img', { name: 'Inception' })).toBeNull();
-    expect(screen.getByText('🎬')).toBeTruthy();
+    expect(screen.getByTestId('no-artwork')).toBeTruthy();
   });
 });
 

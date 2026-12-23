@@ -35,7 +35,7 @@ export default function ScrollFade({ children }: ScrollFadeProps) {
     <div
       ref={ref}
       onScroll={update}
-      className="flex flex-wrap content-start gap-2 max-h-[6.25rem] overflow-y-auto pr-1 [scrollbar-width:thin] [scrollbar-color:#4b5563_transparent]"
+      className="flex flex-wrap content-start gap-2 max-h-[6.25rem] overflow-y-auto pr-1 [scrollbar-width:thin] [scrollbar-color:var(--decidarr-border)_transparent]"
       style={moreBelow ? { maskImage: FADE, WebkitMaskImage: FADE } : undefined}
     >
       {children}

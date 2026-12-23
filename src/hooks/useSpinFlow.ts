@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { selectionApi, AnimationStyle, isAuthError } from '@/lib/api';
 import { resolveAnimationStyle, ResolvedAnimationStyle } from '@/components/animations';
 import {
@@ -18,6 +18,7 @@ export interface UseSpinFlowOptions {
   filters: Filters;
   tvSelectionMode: TvSelectionMode;
   animationStyle: AnimationStyle;
+  /** The spin is in the user's history. Told once the machine is done, so the list cannot give away the pick. */
   onHistoryRecorded?: () => void;
 }
 
@@ -41,6 +42,17 @@ export function useSpinFlow({
   // One selection request at a time: a repeated click or a held Enter key on a button that is
   // still leaving the page must not start a second spin (and a second history entry).
   const requestInFlightRef = useRef(false);
+
+  /** Counts answered spins, so each one gets its own machine. */
+  const [spinId, setSpinId] = useState(0);
+  const historyUntoldRef = useRef(false);
+  // On the phase, not on landing: the machine can also be left early, by viewing an old spin or
+  // switching between movies and shows.
+  useEffect(() => {
+    if (phase === 'animating' || !historyUntoldRef.current) return;
+    historyUntoldRef.current = false;
+    onHistoryRecorded?.();
+  }, [phase, onHistoryRecorded]);
 
   const handleSpin = useCallback(async () => {
     if (selectedLibraries.length === 0 || requestInFlightRef.current) return;
@@ -66,8 +78,8 @@ export function useSpinFlow({
       setPendingResult(data);
       setStats(data.stats);
       // The server recorded this spin in the user's history before answering.
-      onHistoryRecorded?.();
-
+      historyUntoldRef.current = true;
+      setSpinId((id) => id + 1);
       setPhase('animating');
     } catch (err) {
       if (isAuthError(err)) {
@@ -93,7 +105,7 @@ export function useSpinFlow({
     } finally {
       requestInFlightRef.current = false;
     }
-  }, [selectedLibraries, mediaType, filters, tvSelectionMode, animationStyle, onHistoryRecorded]);
+  }, [selectedLibraries, mediaType, filters, tvSelectionMode, animationStyle]);
 
   const handleAnimationComplete = useCallback(() => {
     if (pendingResult) {
@@ -122,6 +134,7 @@ export function useSpinFlow({
 
   return {
     phase,
+    spinId,
     pendingResult,
     activeVariant,
     result,

@@ -7,7 +7,9 @@ import { PlexItem } from './types';
 import { getPosterUrl } from './utils';
 
 const ROWS = 6;
-const SLOT_COUNT = 7;
+/** One per slot until the ball lands, short enough for one line in a slot 36px wide. */
+const PHRASES = ['All in', 'Hit me', 'Ante up', 'Lucky 7', 'Aces up', 'Go big', 'Roll ’em'];
+const SLOT_COUNT = PHRASES.length;
 
 /** The horizontal centre of a slot, in % of the board: the slots share its width equally. */
 const slotCentre = (slot: number) => ((slot + 0.5) / SLOT_COUNT) * 100;
@@ -57,7 +59,7 @@ export function PlinkoAnimation({ result, otherTitles = [], random = Math.random
 
   return (
     <div className="flex flex-col items-center" data-animation="plinko">
-      <div className="relative w-72 h-80 bg-gradient-to-b from-gray-900 to-gray-800 rounded-xl border-2 border-decidarr-primary p-2">
+      <div className="relative w-72 h-80 bg-decidarr-surface rounded-xl border-2 border-decidarr-primary p-2">
         {/* Pegs */}
         {Array.from({ length: ROWS }).map((_, row) =>
           Array.from({ length: row + 2 }).map((_, col) => {
@@ -66,7 +68,7 @@ export function PlinkoAnimation({ result, otherTitles = [], random = Math.random
             return (
               <div
                 key={`${row}-${col}`}
-                className="absolute w-2 h-2 rounded-full bg-gray-400"
+                className="absolute w-2 h-2 rounded-full bg-decidarr-text-muted"
                 style={{ left: `${pegX}%`, top: `${pegY}%`, transform: 'translate(-50%, -50%)' }}
               />
             );
@@ -94,13 +96,18 @@ export function PlinkoAnimation({ result, otherTitles = [], random = Math.random
                 data-testid="plinko-slot"
                 // The title sits at the top of the slot, clear of the ball that comes to rest below it.
                 className={`relative flex-1 min-w-0 mx-0.5 h-14 rounded text-[9px] leading-tight font-bold flex items-start justify-center pt-1 text-center overflow-hidden
-                  ${i === winnerSlot && landed ? 'bg-decidarr-primary/40 ring-2 ring-decidarr-primary' : 'bg-gray-700/80'}`}
+                  ${i === winnerSlot && landed ? 'bg-decidarr-primary/40 ring-2 ring-decidarr-primary' : 'bg-decidarr-well'}`}
               >
                 {poster ? (
                   // eslint-disable-next-line @next/next/no-img-element -- Plex images come from the cookie-authenticated /api/plex/image proxy, which the next/image optimizer cannot fetch
-                  <img src={poster} alt="" className="absolute inset-0 w-full h-full object-cover opacity-60 rounded" />
+                  <img src={poster} alt="" className={`absolute inset-0 w-full h-full object-cover rounded ${landed ? 'opacity-40' : 'opacity-0'}`} />
                 ) : null}
-                {item && <span className="relative z-[1] text-white line-clamp-2 break-words">{item.title}</span>}
+                {landed ? (
+                  item && <span className="relative z-[1] text-decidarr-text line-clamp-2 break-words">{item.title}</span>
+                ) : (
+                  // Every slot, not just the pick's: one that stood out would give away where the ball ends.
+                  <span className="text-decidarr-text-muted">{PHRASES[i]}</span>
+                )}
               </div>
             );
           })}

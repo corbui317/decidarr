@@ -28,15 +28,15 @@ export default function PlexStep({
 }: PlexStepProps) {
   return (
     <div>
-      <h2 className="text-2xl font-bold text-white mb-2">Connect with Plex</h2>
-      <p className="text-gray-400 text-sm mb-6">
+      <h2 className="text-2xl font-bold text-decidarr-text mb-2">Connect with Plex</h2>
+      <p className="text-decidarr-text-muted text-sm mb-6">
         Sign in with your Plex account. You must be the owner of the Plex Media
         Server.
       </p>
 
       {error && (
-        <div className="bg-red-500/10 border border-red-500/50 rounded-lg p-3 mb-4">
-          <p className="text-red-400 text-sm">{error}</p>
+        <div className="bg-decidarr-error/10 border border-decidarr-error/40 rounded-lg p-3 mb-4">
+          <p className="text-decidarr-error text-sm">{error}</p>
         </div>
       )}
 
@@ -44,7 +44,7 @@ export default function PlexStep({
         <div className="mb-4">
           <label
             htmlFor="setup-secret"
-            className="block text-sm text-gray-400 mb-1"
+            className="block text-sm text-decidarr-text-muted mb-1"
           >
             Setup key
           </label>
@@ -58,19 +58,19 @@ export default function PlexStep({
             value={setupSecret}
             onChange={(e) => onSetupSecretChange(e.target.value)}
             aria-describedby="setup-secret-hint"
-            className="w-full bg-decidarr-dark border border-gray-600 rounded-lg px-3 py-3 text-white text-base"
+            className="w-full bg-decidarr-well border border-decidarr-border rounded-[10px] px-4 py-3 text-base text-decidarr-text placeholder-decidarr-text-muted"
           />
-          <p id="setup-secret-hint" className="text-gray-500 text-xs mt-2">
-            This is <code className="text-gray-400">DECIDARR_SETUP_SECRET</code>{" "}
-            from your server&apos;s <code className="text-gray-400">.env</code>{" "}
+          <p id="setup-secret-hint" className="text-decidarr-text-muted text-xs mt-2">
+            This is <code className="text-decidarr-text-muted">DECIDARR_SETUP_SECRET</code>{" "}
+            from your server&apos;s <code className="text-decidarr-text-muted">.env</code>{" "}
             file. It is only needed once, for this first sign-in.
           </p>
         </div>
       )}
 
       {plexConnected && plexUsername && (
-        <div className="bg-green-500/10 border border-green-500/50 rounded-lg p-3 mb-4">
-          <p className="text-green-400 text-sm">
+        <div className="bg-decidarr-success/10 border border-decidarr-success/40 rounded-lg p-3 mb-4">
+          <p className="text-decidarr-success text-sm">
             Connected as <strong>{plexUsername}</strong>
           </p>
         </div>
@@ -79,7 +79,7 @@ export default function PlexStep({
       <div className="flex space-x-3 pt-4">
         <button
           onClick={onBack}
-          className="flex-1 bg-gray-700 text-white font-semibold py-3 px-6 rounded-lg hover:bg-gray-600 transition-colors"
+          className="btn btn-secondary flex-1"
         >
           Back
         </button>
@@ -87,14 +87,14 @@ export default function PlexStep({
           <button
             onClick={onPlexOAuth}
             disabled={loading}
-            className="flex-1 bg-decidarr-primary text-black font-semibold py-3 px-6 rounded-lg hover:bg-decidarr-primary/90 transition-colors disabled:opacity-50 flex items-center justify-center"
+            className="btn btn-primary flex-1"
           >
             {loading ? <LoadingSpinner size="sm" /> : "Sign in with Plex"}
           </button>
         ) : (
           <button
             onClick={onNext}
-            className="flex-1 bg-decidarr-primary text-black font-semibold py-3 px-6 rounded-lg hover:bg-decidarr-primary/90 transition-colors"
+            className="btn btn-primary flex-1"
           >
             Next
           </button>

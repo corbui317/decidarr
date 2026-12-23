@@ -33,6 +33,8 @@ async function expectSpinToPlay(page: Page, style: string) {
   await expect(animation(page)).toHaveAttribute('data-animation', style);
   await page.getByRole('button', { name: 'Skip (Esc)' }).click();
   await backToMachine(page);
+  // The machine fades out; the next spin's check must not see this one.
+  await expect(animation(page)).toHaveCount(0);
 }
 
 /** Spins and returns how long the Plinko animation stayed on screen, timed in the browser. */
@@ -172,6 +174,34 @@ test.describe('Saved spin animation preferences', () => {
       await selectMovies(page);
 
       expect(await timePlinkoSpin(page)).toBeGreaterThan(normal + 1000);
+    });
+  }
+
+  for (const style of ['Slots', 'Roulette Wheel', 'Wheel of Fortune', 'Plinko']) {
+    test(`${style}: nothing on the page shows the pick while the machine runs`, async ({ page }) => {
+      await save(page, { style });
+      // Every change of the page while a machine runs and before it lands (the hold shows the title).
+      await page.evaluate(() => {
+        const frames: string[] = [];
+        Object.assign(window, { frames });
+        let start: number | undefined;
+        const read = () => {
+          if (!document.querySelector('[data-animation]')) return;
+          start ??= performance.now();
+          if (performance.now() - start < 1000) frames.push(document.body.innerText);
+        };
+        new MutationObserver(read).observe(document.body, { subtree: true, childList: true, attributes: true });
+      });
+      const reply = page.waitForResponse((res) => res.url().endsWith('/api/selection/random'));
+      await spinButton(page).click();
+      const { selection } = await (await reply).json();
+      await expect(page.getByRole('button', { name: 'Spin Again' })).toBeVisible({ timeout: 20000 });
+
+      const frames = await page.evaluate(() => (window as unknown as { frames: string[] }).frames);
+      expect(frames.length).toBeGreaterThan(0);
+      expect(frames.filter((text) => text.includes(selection.title))).toEqual([]);
+      // Once revealed, the spin is in Recent Spins.
+      await expect(page.getByRole('button', { name: `Remove ${selection.title} from history` })).toBeVisible();
     });
   }
 });

@@ -10,11 +10,12 @@ import {
   ANIMATION_STYLE_LABELS,
   ANIMATION_SPEED_LABELS,
 } from '@/components/animations';
+import { Check } from 'lucide-react';
 import { THEME_CONFIG, AppTheme, useTheme } from '@/context/ThemeContext';
 import { usePreferences } from '@/context/PreferencesContext';
 import type { MediaType, TvSelectionMode, PreferenceContract } from '@decidarr/api-contracts';
 import LoadingSpinner from '@/components/LoadingSpinner';
-import { inputClass, inputStyle, labelClass } from './shared';
+import { inputClass, labelClass } from './shared';
 
 /** What the form shows for these preferences, with a default for whatever was never saved. */
 function formValues(preferences: PreferenceContract, currentTheme: AppTheme) {
@@ -137,12 +138,12 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
   return (
     <div id="tab-panel-appearance" role="tabpanel" className="space-y-6">
       {error && (
-        <div className="bg-red-500/10 border border-red-500/50 rounded-lg p-3 text-red-400 text-sm">
+        <div className="bg-decidarr-error/10 border border-decidarr-error/40 rounded-lg p-3 text-decidarr-error text-sm">
           {error}
         </div>
       )}
       {success && (
-        <div className="bg-green-500/10 border border-green-500/50 rounded-lg p-3 text-green-400 text-sm">
+        <div className="bg-decidarr-success/10 border border-decidarr-success/40 rounded-lg p-3 text-decidarr-success text-sm">
           {success}
         </div>
       )}
@@ -152,46 +153,27 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {(Object.entries(THEME_CONFIG) as [AppTheme, (typeof THEME_CONFIG)[AppTheme]][]).map(
             ([themeKey, config]) => (
+              // data-theme on the card itself: each one is drawn with the theme it stands for.
               <button
                 key={themeKey}
                 type="button"
+                data-theme={themeKey}
                 onClick={() => setSelectedTheme(themeKey)}
                 aria-pressed={selectedTheme === themeKey}
-                className={`text-left rounded-xl p-3 border-2 transition-colors focus:outline-none focus:ring-2 focus:ring-decidarr-primary ${
+                className={`stage flex items-center gap-3 rounded-xl p-3 text-left border-2 transition-colors ${
                   selectedTheme === themeKey
-                    ? 'border-decidarr-primary shadow-lg'
+                    ? 'border-decidarr-primary'
                     : 'border-decidarr-border hover:border-decidarr-primary/50'
                 }`}
-                style={{ background: config.colors.bg }}
               >
-                <div className="flex gap-1.5 mb-2">
-                  {[config.colors.bg, config.colors.surface, config.colors.primary, config.colors.accent].map(
-                    (color, i) => (
-                      <div
-                        key={i}
-                        className="w-5 h-5 rounded-full border border-white/10"
-                        style={{ background: color }}
-                        aria-hidden="true"
-                      />
-                    )
-                  )}
-                  {selectedTheme === themeKey && (
-                    <div
-                      className="ml-auto w-5 h-5 rounded-full flex items-center justify-center"
-                      style={{ background: config.colors.primary }}
-                    >
-                      <svg className="w-3 h-3" fill="none" stroke="#000" viewBox="0 0 24 24" aria-hidden="true">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                      </svg>
-                    </div>
-                  )}
-                </div>
-                <p className="font-semibold text-sm" style={{ color: config.colors.primary }}>
-                  {config.label}
-                </p>
-                <p className="text-xs mt-0.5 opacity-75" style={{ color: config.colors.primary }}>
-                  {config.description}
-                </p>
+                <span className="spin-swatch" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold text-sm text-decidarr-text">{config.label}</span>
+                  <span className="block text-xs mt-0.5 text-decidarr-text-muted">{config.description}</span>
+                </span>
+                {selectedTheme === themeKey && (
+                  <Check className="h-5 w-5 flex-shrink-0 text-decidarr-primary" aria-hidden="true" />
+                )}
               </button>
             )
           )}
@@ -207,7 +189,6 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
           value={defaultMediaType}
           onChange={(e) => setDefaultMediaType(e.target.value as MediaType)}
           className={inputClass}
-          style={inputStyle}
         >
           <option value="movie">Movies</option>
           <option value="show">TV Shows</option>
@@ -223,7 +204,6 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
           value={tvSelectionMode}
           onChange={(e) => setTvSelectionMode(e.target.value as 'show' | 'episode')}
           className={inputClass}
-          style={inputStyle}
         >
           <option value="show">Pick a Show</option>
           <option value="episode">Pick an Episode</option>
@@ -242,7 +222,7 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
             type="checkbox"
             checked={spinHistoryEnabled}
             onChange={(e) => setSpinHistoryEnabled(e.target.checked)}
-            className="w-4 h-4 rounded border-gray-600 text-decidarr-primary focus:ring-decidarr-primary"
+            className="w-4 h-4 accent-decidarr-primary"
           />
           <span className="text-decidarr-text text-sm">Record spin history</span>
         </label>
@@ -260,7 +240,6 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
             onChange={(e) => setSpinHistoryRetention(Number(e.target.value))}
             disabled={!spinHistoryEnabled}
             className={inputClass}
-            style={inputStyle}
           />
           <p className="text-decidarr-text-muted text-xs mt-1">
             Keep up to 500 recent spins (oldest removed automatically).
@@ -273,7 +252,7 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
             checked={spinHistoryStoreSnapshots}
             onChange={(e) => setSpinHistoryStoreSnapshots(e.target.checked)}
             disabled={!spinHistoryEnabled}
-            className="w-4 h-4 rounded border-gray-600 text-decidarr-primary focus:ring-decidarr-primary"
+            className="w-4 h-4 accent-decidarr-primary"
           />
           <span className="text-decidarr-text text-sm">Store filter snapshots</span>
         </label>
@@ -282,14 +261,14 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
         </p>
 
         {showClearConfirm ? (
-          <div className="bg-red-500/10 border border-red-500/50 rounded-lg p-4 space-y-3">
-            <p className="text-red-400 text-sm">Delete all spin history? This cannot be undone.</p>
+          <div className="bg-decidarr-error/10 border border-decidarr-error/40 rounded-lg p-4 space-y-3">
+            <p className="text-decidarr-error text-sm">Delete all spin history? This cannot be undone.</p>
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={handleClearSpinHistory}
                 disabled={clearingHistory}
-                className="flex-1 bg-red-600 text-white font-medium py-2 px-4 rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                className="btn flex-1 bg-decidarr-error text-decidarr-dark hover:opacity-90"
               >
                 {clearingHistory ? 'Clearing...' : 'Yes, clear all'}
               </button>
@@ -297,7 +276,7 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
                 type="button"
                 onClick={() => setShowClearConfirm(false)}
                 disabled={clearingHistory}
-                className="flex-1 bg-decidarr-surface text-decidarr-text font-medium py-2 px-4 rounded-lg border border-decidarr-border hover:border-decidarr-primary transition-colors"
+                className="btn btn-secondary flex-1"
               >
                 Cancel
               </button>
@@ -307,7 +286,7 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
           <button
             type="button"
             onClick={() => setShowClearConfirm(true)}
-            className="w-full bg-decidarr-surface text-red-400 font-medium py-2 px-4 rounded-lg border border-decidarr-border hover:border-red-500/50 transition-colors min-h-[44px]"
+            className="btn btn-secondary w-full text-decidarr-error"
           >
             Clear All Spin History
           </button>
@@ -323,7 +302,6 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
           value={animationStyle}
           onChange={(e) => setAnimationStyle(e.target.value as AnimationStyle)}
           className={inputClass}
-          style={inputStyle}
         >
           {(Object.keys(ANIMATION_STYLE_LABELS) as AnimationStyle[]).map((key) => (
             <option key={key} value={key}>
@@ -342,7 +320,6 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
           value={animationSpeed}
           onChange={(e) => setAnimationSpeed(e.target.value as AnimationSpeed)}
           className={inputClass}
-          style={inputStyle}
         >
           {(Object.keys(ANIMATION_SPEED_LABELS) as AnimationSpeed[]).map((key) => (
             <option key={key} value={key}>
@@ -357,7 +334,7 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
         onClick={handleSave}
         disabled={saving}
         aria-busy={saving}
-        className="w-full bg-decidarr-primary text-black font-medium py-2 px-4 min-h-[44px] rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        className="btn btn-primary w-full"
       >
         {saving ? (
           <>

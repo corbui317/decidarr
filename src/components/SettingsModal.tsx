@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { X } from 'lucide-react';
 import { EASE_OUT } from '@/lib/motion';
 import { useAuth } from '@/context/AuthContext';
 import GeneralTab from './settings/GeneralTab';
@@ -110,8 +111,8 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
           aria-modal="true"
           aria-labelledby="settings-title"
         >
-          <div className="flex items-center justify-between p-6 border-b border-decidarr-border">
-            <h2 id="settings-title" className="text-2xl font-bold text-decidarr-text">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-decidarr-border">
+            <h2 id="settings-title" className="font-display text-xl sm:text-2xl font-bold text-decidarr-text">
               Settings
             </h2>
             <button
@@ -121,15 +122,7 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
               aria-label="Close settings"
               className="text-decidarr-text-muted hover:text-decidarr-text transition-colors focus:outline-none focus:ring-2 focus:ring-decidarr-primary rounded-lg p-2 min-w-[44px] min-h-[44px] flex items-center justify-center"
             >
-              <svg
-                className="w-6 h-6"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
+              <X className="h-6 w-6" aria-hidden="true" />
             </button>
           </div>
 

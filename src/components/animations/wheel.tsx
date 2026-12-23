@@ -4,7 +4,17 @@ import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { PlexItem } from './types';
 
-const SEGMENT_COUNT = 8;
+const PHRASES = [
+  'All in',
+  'Let it ride',
+  'Double down',
+  'Lady Luck',
+  'Hit me',
+  'Ante up',
+  'High roller',
+  'Jackpot',
+];
+const SEGMENT_COUNT = PHRASES.length;
 const SEGMENT_HEIGHT = 56;
 /** The visible window is `h-60`; the pointer sits at its vertical center. */
 const WINDOW_HEIGHT = 240;
@@ -24,9 +34,10 @@ interface WheelAnimationProps {
 
 function buildSegments(result: PlexItem) {
   const winnerIndex = 3;
-  const placeholders = ['Action', 'Comedy', 'Drama', 'Sci-Fi', 'Horror', 'Romance', 'Thriller', 'Docs'];
-  return placeholders.map((label, i) => ({
-    label: i === winnerIndex ? result.title : label,
+  return PHRASES.map((phrase, i) => ({
+    phrase,
+    // The segment the wheel stops on trades its phrase for the pick, and only once it has stopped.
+    title: i === winnerIndex ? result.title : null,
     isWinner: i === winnerIndex,
   }));
 }
@@ -43,13 +54,11 @@ export function WheelOfFortuneAnimation({ result, progress }: WheelAnimationProp
   const offset = startOffset + (targetOffset - startOffset) * (1 - Math.pow(1 - progress, 4));
   const stopped = progress === 1;
 
-  const colors = ['#e11d48', '#2563eb', '#16a34a', '#ca8a04', '#9333ea', '#0891b2', '#ea580c', '#4f46e5'];
-
   return (
     <div className="flex flex-col items-center" data-animation="wheel">
-      <div className="relative w-64 h-60 overflow-hidden rounded-xl border-4 border-yellow-400 bg-gray-900 shadow-2xl">
+      <div className="relative w-64 h-60 overflow-hidden rounded-xl border-4 border-decidarr-primary bg-decidarr-surface shadow-2xl">
         <div className="absolute right-0 top-1/2 -translate-y-1/2 z-10 flex justify-end pointer-events-none">
-          <div className="w-0 h-0 border-y-[12px] border-r-[18px] border-y-transparent border-r-yellow-300" />
+          <div className="w-0 h-0 border-y-[12px] border-r-[18px] border-y-transparent border-r-decidarr-text" />
         </div>
         <div
           className="absolute left-0 right-0 transition-none"
@@ -58,15 +67,11 @@ export function WheelOfFortuneAnimation({ result, progress }: WheelAnimationProp
           {strip.map((seg, i) => (
             <div
               key={i}
-              className={`flex items-center justify-center pl-3 pr-6 text-center font-bold text-sm border-b border-black/30
-                ${seg.isWinner && stopped ? 'ring-2 ring-yellow-300 ring-inset' : ''}`}
-              style={{
-                height: SEGMENT_HEIGHT,
-                background: colors[i % colors.length],
-                color: '#fff',
-              }}
+              className={`flex items-center justify-center pl-3 pr-6 text-center font-bold text-sm ${seg.isWinner && stopped ? 'bg-decidarr-primary text-decidarr-on-primary' : i % 2 ? 'bg-decidarr-spin text-decidarr-on-spin' : 'bg-decidarr-surface text-decidarr-text'}
+                ${seg.isWinner && stopped ? 'ring-2 ring-decidarr-text ring-inset' : ''}`}
+              style={{ height: SEGMENT_HEIGHT }}
             >
-              <span className="line-clamp-2 [overflow-wrap:anywhere]" title={seg.label}>{seg.label}</span>
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">{(stopped && seg.title) || seg.phrase}</span>
             </div>
           ))}
         </div>
