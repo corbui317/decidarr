@@ -3,7 +3,7 @@ name: Docker
 # Pull requests: build the image for amd64 and arm64 and smoke-test it.
 # Pushes to main: also publish ghcr.io/corbui317/decidarr:edge and :sha-<short>.
 # Tags v*: also publish :<version>, :<major>.<minor>, :<major>, :latest and create a GitHub release.
-# Pushes to main with repo variable DEPLOY_ENABLED=true: also deploy the new image to notflix-server.
+# No deploy job: notflix-server polls :edge and updates itself.
 
 on:
   push:
@@ -203,37 +203,3 @@ jobs:
             ```
 
             Digest: `${{ needs.publish.outputs.digest }}`
-
-  deploy:
-    needs: publish
-    # Pause by setting repo variable DEPLOY_ENABLED to anything but "true".
-    if: ${{ !failure() && !cancelled() && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true' }}
-    runs-on: ubuntu-24.04
-    concurrency:
-      group: deploy-notflix
-      cancel-in-progress: false
-    steps:
-      # notflix-server is only reachable over the tailnet.
-      - name: Join tailnet
-        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:ci
-
-      # The deploy key is locked to a forced command on notflix: it accepts only "deploy <40-char sha>".
-      # The server pulls :sha-<short>, checks the revision label, recreates decidarr, health-checks and rolls back on failure.
-      - name: Deploy
-        env:
-          HOST: ${{ secrets.NOTFLIX_SERVER_HOST }}
-          HOST_KEY: ${{ secrets.NOTFLIX_SERVER_HOST_KEY }}
-          SSH_USER: ${{ secrets.NOTFLIX_SERVER_USER }}
-          DEPLOY_KEY: ${{ secrets.DECIDARR_DEPLOY_KEY }}
-          SHA: ${{ github.sha }}
-        run: |
-          key="$RUNNER_TEMP/deploy_key"; kh="$RUNNER_TEMP/known_hosts"
-          (umask 077; printf '%s\n' "$DEPLOY_KEY" > "$key")
-          printf '%s %s\n' "$HOST" "$HOST_KEY" > "$kh"
-          ssh -i "$key" -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$kh" -o IdentitiesOnly=yes -o BatchMode=yes \
-            "$SSH_USER@$HOST" "deploy $SHA" | tee "$RUNNER_TEMP/deploy.log"
-          tail -1 "$RUNNER_TEMP/deploy.log" | grep -q "^deployed $SHA"
