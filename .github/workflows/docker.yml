@@ -3,6 +3,7 @@ name: Docker
 # Pull requests: build the image for amd64 and arm64 and smoke-test it.
 # Pushes to main: also publish ghcr.io/corbui317/decidarr:edge and :sha-<short>.
 # Tags v*: also publish :<version>, :<major>.<minor>, :<major>, :latest and create a GitHub release.
+# Pushes to main with repo variable DEPLOY_ENABLED=true: also deploy the new image to notflix-server.
 
 on:
   push:
@@ -202,3 +203,73 @@ jobs:
             ```
 
             Digest: `${{ needs.publish.outputs.digest }}`
+
+  deploy:
+    needs: publish
+    # Pause by setting repo variable DEPLOY_ENABLED to anything but "true".
+    if: ${{ !failure() && !cancelled() && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: deploy-notflix
+      cancel-in-progress: false
+    steps:
+      # notflix-server is only reachable over the tailnet.
+      - name: Join tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Configure SSH
+        env:
+          HOST: ${{ secrets.NOTFLIX_SERVER_HOST }}
+          HOST_KEY: ${{ secrets.NOTFLIX_SERVER_HOST_KEY }}
+          DEPLOY_KEY: ${{ secrets.DECIDARR_DEPLOY_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s %s\n' "$HOST" "$HOST_KEY" > ~/.ssh/known_hosts
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      - name: Pull image, restart decidarr, health check
+        env:
+          HOST: ${{ secrets.NOTFLIX_SERVER_HOST }}
+          SSH_USER: ${{ secrets.NOTFLIX_SERVER_USER }}
+          IMAGE_REF: ${{ env.IMAGE }}@${{ needs.publish.outputs.digest }}
+          SHA: ${{ github.sha }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes -o BatchMode=yes "$SSH_USER@$HOST" \
+            bash -s -- "$IMAGE_REF" "$SHA" <<'REMOTE'
+          set -euo pipefail
+          image_ref="$1"; sha="$2"
+          # The compose service has no image: key, so compose runs <project>-<service>.
+          # Retagging the published image as that name swaps only the decidarr container; mongo is untouched.
+          local_tag=decidarr-v2-decidarr
+          cd /opt/decidarr-v2
+          old_id="$(docker image inspect -f '{{.Id}}' "$local_tag")"
+          docker pull -q "$image_ref"
+          docker tag "$image_ref" "$local_tag"
+
+          up() { docker compose up -d --no-deps --no-build --force-recreate decidarr; }
+          healthy() {
+            for _ in $(seq 1 60); do
+              addr="$(docker port decidarr 3000/tcp | head -1)"
+              [ -n "$addr" ] && curl -fsS -o /dev/null --max-time 5 "http://$addr/" && return 0
+              sleep 2
+            done
+            return 1
+          }
+
+          up
+          if ! healthy; then
+            echo "::error::decidarr failed its health check, rolling back to $old_id"
+            docker logs --tail 50 decidarr || true
+            docker tag "$old_id" "$local_tag"
+            up
+            exit 1
+          fi
+          running="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' decidarr)"
+          echo "decidarr is running revision $running"
+          [ "$running" = "$sha" ]
+          REMOTE
