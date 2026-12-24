@@ -1,13 +1,14 @@
 name: Test
 
+# Pushes to main and v* tags: called by docker.yml, which publishes only after these jobs pass.
 on:
-  push:
-    branches: [main]
+  workflow_call:
   pull_request:
     branches: [main, fm/spec-18-integration]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # Fixed name: when called, github.workflow is the caller's name and the two groups would clash.
+  group: Test-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

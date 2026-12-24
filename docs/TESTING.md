@@ -106,3 +106,5 @@ From `.github/workflows/test.yml`:
 
 1. **test** job: `npm ci` → `npm run lint` → `npm run typecheck` → `npm run test` → `npm run test:coverage` → `npm run build`
 2. **e2e** job (after test passes): `npm ci` → Playwright browser install → `npm run test:e2e`
+
+On pushes to `main` and on `v*` tags, `.github/workflows/docker.yml` calls this workflow and publishes the image only after every job in it passes.
