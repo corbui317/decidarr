@@ -25,3 +25,4 @@ export { SlotsAnimation, getSlotsRunMs } from './slots';
 export { RouletteAnimation } from './roulette';
 export { WheelOfFortuneAnimation } from './wheel';
 export { PlinkoAnimation } from './plinko';
+export { plinkoDropMs } from './plinko-physics';

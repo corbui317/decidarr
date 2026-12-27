@@ -6,6 +6,7 @@ import { ChevronDown, SlidersHorizontal } from 'lucide-react';
 import { EASE_OUT } from '@/lib/motion';
 import { libraryApi, selectionApi, PlexCollection } from '@/lib/api';
 import { Filters, DataStats, LibraryFilterOptionsResponse } from '@decidarr/api-contracts';
+import { countActiveFilters } from '@/lib/filter-count';
 import PoolCountDisplay from './filters/PoolCountDisplay';
 import QuickFilters from './filters/QuickFilters';
 import CollectionsFilter from './filters/CollectionsFilter';
@@ -196,16 +197,7 @@ export default function FilterPanel({
     });
   };
 
-  const activeFilterCount = [
-    filters.genres.length > 0,
-    filters.yearRange?.start || filters.yearRange?.end,
-    filters.contentRatings.length > 0,
-    filters.studios.length > 0,
-    filters.ratingRange?.min !== undefined || filters.ratingRange?.max !== undefined,
-    filters.ratingFilter,
-    filters.unwatchedOnly,
-    (filters.collections || []).length > 0,
-  ].filter(Boolean).length;
+  const activeFilterCount = countActiveFilters(filters);
 
   // Check if we have libraries selected (to show library-specific filters)
   const hasLibraries = libraryIds.length > 0;

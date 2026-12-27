@@ -22,6 +22,15 @@ if (typeof window !== 'undefined') {
   });
 }
 
+if (typeof window !== 'undefined' && typeof globalThis.ResizeObserver === 'undefined') {
+  // jsdom has no layout, so nothing would ever resize. Assigned, not stubbed: tests unstub globals.
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+
 const testCookieStore = new Map<string, string>();
 // What next/headers' headers() returns; in the real runtime it mirrors the request.
 const testHeaderStore = new Map<string, string>();

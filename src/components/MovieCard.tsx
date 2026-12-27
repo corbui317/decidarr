@@ -85,6 +85,7 @@ export default function MovieCard({ item, episode, tmdb, isWatched = false, onWa
   const [updating, setUpdating] = useState(false);
   const [watchedError, setWatchedError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const [showDevicePicker, setShowDevicePicker] = useState(false);
   const [selectedDevice, setSelectedDevice] = useState<PlayDevice['id']>('web');
   const devicePickerRef = useRef<HTMLDivElement>(null);
@@ -93,6 +94,7 @@ export default function MovieCard({ item, episode, tmdb, isWatched = false, onWa
   useEffect(() => {
     setWatched(isWatched);
     setExpanded(false);
+    setShowMore(false);
     setWatchedError(null);
   }, [item.plexId, isWatched]);
 
@@ -365,6 +367,8 @@ export default function MovieCard({ item, episode, tmdb, isWatched = false, onWa
           </p>
         )}
 
+        {/* On a phone the pick fits one screen: the rest waits under More. */}
+        <div className={`${showMore ? '' : 'max-lg:hidden'}`}>
         {/* Tagline */}
         {(tmdb?.tagline || item.tagline) && (
           <p className="text-decidarr-text-muted italic mb-3">
@@ -383,6 +387,8 @@ export default function MovieCard({ item, episode, tmdb, isWatched = false, onWa
           </div>
         )}
 
+        </div>
+
         {/* Summary */}
         <div className="relative">
           <p
@@ -400,6 +406,16 @@ export default function MovieCard({ item, episode, tmdb, isWatched = false, onWa
           )}
         </div>
 
+        <button
+          type="button"
+          onClick={() => setShowMore(!showMore)}
+          aria-expanded={showMore}
+          className="mt-3 text-sm font-medium text-decidarr-primary lg:hidden"
+        >
+          {showMore ? 'Less' : 'More'}
+        </button>
+
+        <div className={`${showMore ? '' : 'max-lg:hidden'}`}>
         {/* Cast and crew */}
         {((item.directors?.length || 0) > 0 || (item.actors?.length || 0) > 0) && (
           <div className="mt-4 pt-4 border-t border-decidarr-border">
@@ -419,6 +435,7 @@ export default function MovieCard({ item, episode, tmdb, isWatched = false, onWa
 
         {/* Studio */}
         {item.studio && <p className="text-xs text-decidarr-text-muted mt-3">{item.studio}</p>}
+        </div>
       </div>
     </motion.div>
   );

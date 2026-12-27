@@ -18,7 +18,7 @@ interface SettingsModalProps {
 type Tab = 'general' | 'integrations' | 'appearance' | 'admin';
 
 export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
-  const { isAdmin } = useAuth();
+  const { isAdmin, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('appearance');
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -151,6 +151,13 @@ export default function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
             {activeTab === 'general' && <GeneralTab />}
             {activeTab === 'integrations' && <IntegrationsTab />}
             {activeTab === 'admin' && <AdminTab />}
+          </div>
+
+          {/* On phones the header has no Logout, to leave room for the machine's controls. */}
+          <div className="border-t border-decidarr-border p-4 lg:hidden">
+            <button type="button" onClick={() => void logout?.()} className="btn btn-secondary w-full">
+              Log out
+            </button>
           </div>
         </motion.div>
       </motion.div>

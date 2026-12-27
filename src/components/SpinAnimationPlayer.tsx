@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { motion } from 'framer-motion';
+import FitToWidth from '@/components/FitToWidth';
 import type { OtherTitle } from '@decidarr/api-contracts';
 import {
   AnimationSpeed,
@@ -13,6 +14,7 @@ import {
   PlinkoAnimation,
   getAnimationDurationMs,
   getSlotsRunMs,
+  plinkoDropMs,
   usePrefersReducedMotion,
   useSpinLifecycle,
 } from '@/components/animations';
@@ -38,7 +40,12 @@ export default function SpinAnimationPlayer({
   onComplete,
 }: SpinAnimationPlayerProps) {
   const reducedMotion = usePrefersReducedMotion();
-  const durationMs = variant === 'slots' ? getSlotsRunMs(speed) : getAnimationDurationMs(variant, speed);
+  const durationMs =
+    variant === 'slots'
+      ? getSlotsRunMs(speed)
+      : variant === 'plinko'
+        ? plinkoDropMs(speed)
+        : getAnimationDurationMs(variant, speed);
   const { progress, skip } = useSpinLifecycle({ durationMs, reducedMotion, onComplete });
 
   useEffect(() => {
@@ -54,11 +61,24 @@ export default function SpinAnimationPlayer({
 
   return (
     <div className="flex flex-col items-center w-full">
-      {variant === 'slots' && <SlotsAnimation speed={speed} progress={progress} />}
-      {variant === 'roulette' && <RouletteAnimation result={result} progress={progress} />}
-      {variant === 'wheel' && <WheelOfFortuneAnimation result={result} progress={progress} />}
+      {/* A phone shows the machine nearly as wide as the screen; Plinko's board sizes itself. */}
+      {variant === 'slots' && (
+        <FitToWidth>
+          <SlotsAnimation speed={speed} progress={progress} />
+        </FitToWidth>
+      )}
+      {variant === 'roulette' && (
+        <FitToWidth>
+          <RouletteAnimation result={result} progress={progress} />
+        </FitToWidth>
+      )}
+      {variant === 'wheel' && (
+        <FitToWidth>
+          <WheelOfFortuneAnimation result={result} progress={progress} />
+        </FitToWidth>
+      )}
       {variant === 'plinko' && (
-        <PlinkoAnimation result={result} progress={progress} otherTitles={otherTitles} random={random} />
+        <PlinkoAnimation result={result} progress={progress} otherTitles={otherTitles} random={random} speed={speed} />
       )}
 
       <motion.button
@@ -66,9 +86,9 @@ export default function SpinAnimationPlayer({
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         onClick={skip}
-        className="btn btn-secondary mt-8 text-sm"
+        className="btn btn-secondary mt-8 text-sm max-lg:fixed max-lg:bottom-[max(1.5rem,env(safe-area-inset-bottom,0px))] max-lg:mt-0 max-lg:border-transparent max-lg:bg-transparent max-lg:text-decidarr-text-muted"
       >
-        Skip (Esc)
+        Skip<span className="max-lg:hidden"> (Esc)</span>
       </motion.button>
     </div>
   );

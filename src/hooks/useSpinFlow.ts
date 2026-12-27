@@ -18,6 +18,8 @@ export interface UseSpinFlowOptions {
   filters: Filters;
   tvSelectionMode: TvSelectionMode;
   animationStyle: AnimationStyle;
+  /** The machine to run, when the screen has already shown one (Random picks it before the spin). */
+  variant?: ResolvedAnimationStyle;
   /** The spin is in the user's history. Told once the machine is done, so the list cannot give away the pick. */
   onHistoryRecorded?: () => void;
 }
@@ -28,6 +30,7 @@ export function useSpinFlow({
   filters,
   tvSelectionMode,
   animationStyle,
+  variant: chosenVariant,
   onHistoryRecorded,
 }: UseSpinFlowOptions) {
   const [phase, setPhase] = useState<SpinPhase>('idle');
@@ -64,7 +67,7 @@ export function useSpinFlow({
     setResult(null);
     setPendingResult(null);
 
-    const variant = resolveAnimationStyle(animationStyle);
+    const variant = chosenVariant ?? resolveAnimationStyle(animationStyle);
     setActiveVariant(variant);
 
     try {
@@ -105,7 +108,7 @@ export function useSpinFlow({
     } finally {
       requestInFlightRef.current = false;
     }
-  }, [selectedLibraries, mediaType, filters, tvSelectionMode, animationStyle]);
+  }, [selectedLibraries, mediaType, filters, tvSelectionMode, animationStyle, chosenVariant]);
 
   const handleAnimationComplete = useCallback(() => {
     if (pendingResult) {

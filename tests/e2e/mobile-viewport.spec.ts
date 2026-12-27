@@ -34,31 +34,45 @@ for (const viewport of MOBILE_VIEWPORTS) {
     });
 
     test('dashboard fits without horizontal overflow', async ({ page }) => {
-      await expect(page.getByRole('button', { name: /SPIN/i })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole('button', { name: 'Spin for a random pick' })).toBeVisible({ timeout: 15000 });
       await assertNoHorizontalOverflow(page);
     });
 
     test('primary touch targets meet 44px minimum', async ({ page }) => {
-      await expect(page.getByRole('button', { name: /SPIN/i })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole('button', { name: 'Spin for a random pick' })).toBeVisible({ timeout: 15000 });
       await assertMinTouchTarget(page, 'button[aria-label="Settings"]', 'Settings button');
-      await assertMinTouchTarget(page, 'button:has-text("Logout")', 'Logout button');
+      await assertMinTouchTarget(page, 'button[aria-label="Recent spins"]', 'Recent spins button');
       await assertMinTouchTarget(page, 'button[aria-label="Spin for a random pick"]', 'Spin button');
     });
 
     test('SPIN stays in the thumb zone and setup steps aside for the pick', async ({ page }) => {
       test.setTimeout(60000);
-      const movies = page.getByRole('group', { name: 'Movies' }).getByRole('button', { name: 'Movies', exact: true });
-      await movies.click();
-      await page.getByRole('button', { name: /Filters/ }).click();
       const spin = page.getByRole('button', { name: 'Spin for a random pick' });
+      // Nothing chosen yet: the dashboard is the machine and one line, and SPIN opens the libraries.
+      await expect(page.getByRole('button', { name: /Choose a library/ })).toBeVisible({ timeout: 15000 });
+      await expect(page.getByRole('group', { name: 'Movies' })).toBeHidden();
+      await spin.click();
+      const setup = page.getByRole('dialog', { name: 'Setup' });
+      await expect(setup).toBeVisible();
+      const movies = setup.getByRole('group', { name: 'Movies' }).getByRole('button', { name: 'Movies', exact: true });
+      await movies.click();
+      await setup.getByRole('button', { name: /Filters/ }).click();
+      await assertNoHorizontalOverflow(page);
+      await setup.getByRole('button', { name: 'Done' }).click();
+      await expect(setup).toBeHidden();
+
       await expect(spin).toBeEnabled({ timeout: 15000 });
-      // The open filter panel is taller than the screen; the button is on screen all the same.
+      await expect(page.getByRole('button', { name: /Movies · .* titles?/ })).toBeVisible();
       await expect(spin).toBeInViewport({ ratio: 1 });
       await spin.click();
 
+      // The machine has the whole screen: no header, only a quiet Skip.
+      await expect(page.getByRole('banner')).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeVisible();
+      await assertNoHorizontalOverflow(page);
+
       await expect(page.getByText('Your fate has been decided!')).toBeInViewport({ timeout: 20000 });
       await expect(page.getByRole('button', { name: 'Spin Again' })).toBeInViewport({ ratio: 1 });
-      await expect(movies).toBeHidden();
       await assertNoHorizontalOverflow(page);
       await page.getByRole('button', { name: 'Choose playback device' }).click();
       const desktopApp = page.getByRole('button', { name: /Desktop App/ });
@@ -68,7 +82,23 @@ for (const viewport of MOBILE_VIEWPORTS) {
       expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: 'Back to Machine' }).click();
-      await expect(movies).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: /Movies · .* titles?/ })).toBeVisible();
+    });
+
+    test('the last libraries come back on the next visit, and Recent Spins waits behind its icon', async ({ page }) => {
+      test.setTimeout(60000);
+      await page.getByRole('button', { name: 'Spin for a random pick' }).click();
+      const setup = page.getByRole('dialog', { name: 'Setup' });
+      await setup.getByRole('group', { name: 'Movies' }).getByRole('button', { name: 'Movies', exact: true }).click();
+      await setup.getByRole('button', { name: 'Done' }).click();
+      await page.reload();
+      await expect(page.getByRole('button', { name: /Movies · .* titles?/ })).toBeVisible({ timeout: 15000 });
+
+      await expect(page.getByRole('heading', { name: 'Recent Spins' })).toBeHidden();
+      await page.getByRole('button', { name: 'Recent spins' }).click();
+      await expect(page.getByRole('dialog', { name: 'Recent Spins' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toBeHidden();
     });
 
     test('settings modal opens and fits viewport', async ({ page }) => {

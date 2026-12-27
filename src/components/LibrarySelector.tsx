@@ -72,6 +72,13 @@ export default function LibrarySelector({
   // Ends the session first: the sign-in screen only shows once the old session is gone.
   const { logout } = useAuth();
 
+  // A remembered library can be gone from Plex by now: it is dropped rather than left selected.
+  useEffect(() => {
+    if (loading || error) return;
+    const gone = selectedLibraries.filter((id) => !sections.some((section) => section.id === id));
+    if (gone.length > 0) onSelect(selectedLibraries.filter((id) => !gone.includes(id)));
+  }, [loading, error, sections, selectedLibraries, onSelect]);
+
   const filteredSections = sections.filter((s) => s.type === mediaType);
 
   const handleToggle = (sectionId: string) => {

@@ -66,9 +66,8 @@ function renderPlinko() {
     />
   );
   const ball = () => {
-    const { left, top } = container.querySelector<HTMLElement>(
-      '.rounded-full.bg-decidarr-primary'
-    )!.style;
+    void container;
+    const { left, top } = screen.getByTestId('plinko-ball').style;
     return { x: parseFloat(left), y: parseFloat(top) };
   };
   return { onComplete, ball };
@@ -81,19 +80,20 @@ function expectOnBoard({ x, y }: { x: number; y: number }) {
   expect(y).toBeLessThanOrEqual(100);
 }
 
-const LANDED = { x: 50, y: 92 };
+/** Slot 3 of 7 is the middle one; the ball rests at 414 of the board's 440 units. */
+const LANDED = { x: 50, y: expect.closeTo((414 / 440) * 100, 5) };
 
 describe('Plinko drop', () => {
   it('survives a first frame timestamped before the start time', () => {
     const { onComplete, ball } = renderPlinko();
 
     frame(START - 5);
-    expect(ball()).toEqual({ x: 50, y: 4 });
+    expect(ball()).toEqual({ x: 50, y: 5 });
     expect(onComplete).not.toHaveBeenCalled();
 
     frame(START + 1000);
     expectOnBoard(ball());
-    expect(ball().y).toBeGreaterThan(4);
+    expect(ball().y).toBeGreaterThan(5);
 
     frame(AFTER_END);
     expect(ball()).toEqual(LANDED);
@@ -163,7 +163,7 @@ describe('Plinko board', () => {
     /** The slot the ball is over: the seven slots share the board's width equally. */
     const ballSlot = () => {
       const { left, top } = screen.getByTestId('plinko-ball').style;
-      expect(parseFloat(top)).toBe(92);
+      expect(parseFloat(top)).toBeCloseTo((414 / 440) * 100, 5);
       return Math.floor((parseFloat(left) / 100) * 7);
     };
     return { container, onComplete, slots, ballSlot };
@@ -177,6 +177,7 @@ describe('Plinko board', () => {
     expect(slots()).toHaveLength(7);
     expect(ballSlot()).toBe(slot);
     expect(slots()[slot]).toBe('Heat');
+    expect(screen.getByText('Heat', { selector: 'p' })).toBeInTheDocument();
   });
 
   it('shows a gambling phrase in every slot, and no title, until the ball lands', () => {
@@ -185,10 +186,28 @@ describe('Plinko board', () => {
     expect(slots()).toEqual(['All in', 'Hit me', 'Ante up', 'Lucky 7', 'Aces up', 'Go big', 'Roll ’em']);
   });
 
-  it('shows the other titles in the other slots, in order', () => {
+  it('shows the other titles in the other slots, in order, where there is no poster', () => {
     const { slots } = renderBoard({ slot: 2 });
     frame(AFTER_END);
     expect(slots()).toEqual(['Alien', 'Brazil', 'Heat', 'Casino', 'Dune', 'Eraserhead', 'Fargo']);
+  });
+
+  it('shows a poster, named for screen readers, in place of the title where there is one', () => {
+    const posters = { posterUrl: 'https://image.test/x.jpg' };
+    const withPosters = OTHERS.map((other) => ({ ...other, ...posters }));
+    renderBoard({ slot: 2, otherTitles: withPosters });
+    frame(AFTER_END);
+    const titles = screen.getAllByTestId('plinko-slot').map((el) => el.querySelector('img')?.getAttribute('alt') ?? null);
+    expect(titles).toEqual(['Alien', 'Brazil', null, 'Casino', 'Dune', 'Eraserhead', 'Fargo']);
+    expect(screen.getAllByTestId('plinko-slot').map((el) => el.textContent)[0]).toBe('');
+  });
+
+  it('shows the pick as large text under the board once landed, and not before', () => {
+    renderBoard();
+    frame(START + 500);
+    expect(screen.queryByText('Heat', { selector: 'p' })).not.toBeInTheDocument();
+    frame(AFTER_END);
+    expect(screen.getByText('Heat', { selector: 'p' })).toHaveClass('text-xl');
   });
 
   it.each([
@@ -245,7 +264,7 @@ describe('Plinko hold on the landed board', () => {
     expect(slot).toHaveClass('ring-2');
     expect(screen.getByText('Heat', { selector: 'p' })).toBeInTheDocument();
     const { left, top } = screen.getByTestId('plinko-ball').style;
-    expect(parseFloat(top)).toBe(92);
+    expect(parseFloat(top)).toBeCloseTo((414 / 440) * 100, 5);
     expect(Math.floor((parseFloat(left) / 100) * 7)).toBe(5);
     expect(screen.queryByText(RESULT)).not.toBeInTheDocument();
   }
