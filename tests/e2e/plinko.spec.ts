@@ -31,6 +31,8 @@ test.describe('Plinko', () => {
       const seen: Record<string, unknown> = {};
       Object.assign(window, { seen });
       const resultShown = () => document.body.textContent!.includes('Spin Again');
+      // A landed slot shows a poster named by its alt text, or the title itself where there is none.
+      const nameOf = (slot: Element) => slot.querySelector('img')?.alt || slot.textContent || '';
       const readBoard = () => {
         const highlighted = document.querySelector<HTMLElement>('[data-testid="plinko-slot"].ring-2');
         // The fading-out board stays in the DOM beside the result; only readings before it count.
@@ -42,8 +44,8 @@ test.describe('Plinko', () => {
         seen.board = {
           depth: parseFloat(ball.style.top),
           ballOverHighlight: left + width / 2 >= box.left && left + width / 2 <= box.right,
-          highlighted: highlighted.textContent,
-          titles: slots.map((slot) => slot.textContent ?? ''),
+          highlighted: nameOf(highlighted),
+          titles: slots.map((slot) => nameOf(slot)),
         };
       };
       new MutationObserver(() => {

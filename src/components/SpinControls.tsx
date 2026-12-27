@@ -51,7 +51,7 @@ export default function SpinControls({
 
       {/* One reserved hint slot: the label by SPIN changes as the pool count arrives, and the
           button must not move when it does. */}
-      <div className="mb-2 min-h-5 text-center text-sm text-decidarr-text-muted lg:mb-0 lg:mt-6 lg:min-h-10 lg:text-base">
+      <div className="mb-2 min-h-5 text-center text-sm text-decidarr-text-muted max-lg:hidden lg:mb-0 lg:mt-6 lg:min-h-10 lg:text-base">
         {loading ? null : disabled ? (
           <p>
             {disabledReason === 'empty_pool'

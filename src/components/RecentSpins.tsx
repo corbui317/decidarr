@@ -93,7 +93,7 @@ export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: Re
   if (loading) {
     return (
       <div className="card">
-        <h3 className={`font-semibold ${skeletonRows > 0 ? 'mb-3' : 'mb-2'}`}>Recent Spins</h3>
+        <h3 className={`font-semibold max-lg:sr-only ${skeletonRows > 0 ? 'mb-3' : 'mb-2'}`}>Recent Spins</h3>
         {skeletonRows > 0 ? (
           <ul className="divide-y divide-decidarr-border" aria-hidden="true">
             {Array.from({ length: skeletonRows }, (_, i) => (
@@ -118,7 +118,7 @@ export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: Re
   if (error) {
     return (
       <div className="card">
-        <h3 className="font-semibold mb-2">Recent Spins</h3>
+        <h3 className="font-semibold mb-2 max-lg:sr-only">Recent Spins</h3>
         <p className="text-decidarr-text-muted text-sm">{error}</p>
       </div>
     );
@@ -127,7 +127,7 @@ export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: Re
   if (items.length === 0) {
     return (
       <div className="card">
-        <h3 className="font-semibold mb-2">Recent Spins</h3>
+        <h3 className="font-semibold mb-2 max-lg:sr-only">Recent Spins</h3>
         <p className="text-decidarr-text-muted text-sm">No spins recorded yet.</p>
       </div>
     );
@@ -135,7 +135,7 @@ export default function RecentSpins({ refreshKey = 0, onReapply, onRevisit }: Re
 
   return (
     <div className="card">
-      <h3 className="font-semibold mb-3">Recent Spins</h3>
+      <h3 className="font-semibold mb-3 max-lg:sr-only">Recent Spins</h3>
       <ul className="divide-y divide-decidarr-border">
         {items.map((entry) => (
           <li

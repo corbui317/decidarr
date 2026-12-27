@@ -5,7 +5,7 @@ const animation = (page: Page) => page.locator('[data-animation]');
 const spinButton = (page: Page) => page.getByRole('button', { name: 'Spin for a random pick' });
 
 async function selectMovies(page: Page) {
-  const movies = page.getByRole('group', { name: 'Movies' }).getByRole('button', { name: /Movies/ });
+  const movies = page.getByRole('group', { name: 'Movies' }).getByRole('button', { name: 'Movies', exact: true });
   if ((await movies.getAttribute('aria-pressed')) !== 'true') await movies.click();
   await expect(spinButton(page)).toBeEnabled({ timeout: 15000 });
 }
@@ -97,9 +97,9 @@ test.describe('Saved spin animation preferences', () => {
     await save(page, { speed: 'Fast' });
     const fast = await timePlinkoSpin(page);
 
-    // Nominal 3.6s / 6.3s / 2.0s; the margins absorb a slow runner.
-    expect(dramatic).toBeGreaterThan(normal + 1000);
-    expect(fast).toBeLessThan(normal - 700);
+    // Nominal 2.1s / 3.2s / 1.8s: only the stop on each peg changes, not gravity. The margins absorb a slow runner.
+    expect(dramatic).toBeGreaterThan(normal + 700);
+    expect(fast).toBeLessThan(normal - 100);
   });
 
   test('saved Random resolves a style on each Spin', async ({ page }) => {
@@ -173,7 +173,7 @@ test.describe('Saved spin animation preferences', () => {
       await page.waitForLoadState('networkidle');
       await selectMovies(page);
 
-      expect(await timePlinkoSpin(page)).toBeGreaterThan(normal + 1000);
+      expect(await timePlinkoSpin(page)).toBeGreaterThan(normal + 700);
     });
   }
 

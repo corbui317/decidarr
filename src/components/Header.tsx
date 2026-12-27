@@ -2,11 +2,18 @@
 
 import { useState, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Settings } from 'lucide-react';
+import { History, Settings } from 'lucide-react';
 import Logo from './Logo';
 import SettingsModal from './SettingsModal';
 
-export default function Header() {
+interface HeaderProps {
+  /** Phones only: opens Recent Spins. */
+  onOpenHistory?: () => void;
+  /** Phones only: the machine has the whole screen while it runs. */
+  hiddenOnPhone?: boolean;
+}
+
+export default function Header({ onOpenHistory, hiddenOnPhone }: HeaderProps = {}) {
   const { user, logout } = useAuth();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -35,7 +42,7 @@ export default function Header() {
 
   return (
     <>
-      <header className="bg-decidarr-secondary border-b border-decidarr-border sticky top-0 z-50 pt-safe">
+      <header className={`bg-decidarr-secondary border-b border-decidarr-border sticky top-0 z-50 pt-safe ${hiddenOnPhone ? 'max-lg:hidden' : ''}`}>
         <div className="max-w-7xl mx-auto px-4 py-2 sm:py-2.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <Logo className="h-9 w-9" />
@@ -55,6 +62,18 @@ export default function Header() {
               </span>
             )}
 
+            {onOpenHistory && (
+              <button
+                onClick={onOpenHistory}
+                className="btn btn-ghost w-11 !px-0 lg:hidden"
+                title="Recent spins"
+                type="button"
+                aria-label="Recent spins"
+              >
+                <History className="h-5 w-5" aria-hidden="true" />
+              </button>
+            )}
+
             {/* Settings button */}
             <button
               onClick={handleOpenSettings}
@@ -70,7 +89,7 @@ export default function Header() {
               onClick={handleLogout}
               disabled={loggingOut}
               type="button"
-              className="btn btn-ghost !px-3 text-sm"
+              className="btn btn-ghost !px-3 text-sm max-lg:hidden"
             >
               {loggingOut ? 'Logging out...' : 'Logout'}
             </button>

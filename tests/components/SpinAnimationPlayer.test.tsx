@@ -68,7 +68,7 @@ describe('SpinAnimationPlayer', () => {
     const onComplete = vi.fn();
     render(<SpinAnimationPlayer variant={variant} result={result} speed="normal" onComplete={onComplete} />);
 
-    fireEvent.click(screen.getByText('Skip (Esc)'));
+    fireEvent.click(screen.getByRole('button', { name: /skip/i }));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onComplete).toHaveBeenCalledTimes(1);
   });

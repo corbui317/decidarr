@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useCallback, useEffect, useEffectEvent } from 'react';
+import { useState, useCallback, useEffect, useEffectEvent, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   watchedApi,
@@ -16,8 +17,11 @@ import MovieCard from '@/components/MovieCard';
 import LibrarySelector from '@/components/LibrarySelector';
 import FilterPanel from '@/components/FilterPanel';
 import LoadingScreen from '@/components/LoadingScreen';
+import PhoneSheet from '@/components/PhoneSheet';
+import SetupSummary from '@/components/SetupSummary';
+import IdleMachine from '@/components/IdleMachine';
 import RecentSpins, { historyFiltersToFilters } from '@/components/RecentSpins';
-import { PlexItem } from '@/components/animations';
+import { PlexItem, resolveAnimationStyle, type ResolvedAnimationStyle } from '@/components/animations';
 import {
   Filters,
   DEFAULT_FILTERS,
@@ -28,19 +32,28 @@ import {
 import { usePoolCount } from '@/hooks/usePoolCount';
 import { useSpinFlow } from '@/hooks/useSpinFlow';
 import { formatNumber, pluralNoun } from '@/lib/format';
+import { readRememberedSetup, writeRememberedSetup } from '@/lib/remembered-setup';
+import { useIsPhone } from '@/hooks/useIsPhone';
 
 export default function Dashboard() {
   const { isAuthenticated, loading: authLoading, unreachable, logout } = useAuth();
   const router = useRouter();
 
-  const [selectedLibraries, setSelectedLibraries] = useState<string[]>([]);
-  const [mediaType, setMediaType] = useState<MediaType>('movie');
-  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  // This device's last choice: the libraries, media type and filters come back as they were left.
+  const [remembered] = useState(readRememberedSetup);
+  const [selectedLibraries, setSelectedLibraries] = useState<string[]>(remembered?.libraries ?? []);
+  const [mediaType, setMediaType] = useState<MediaType>(remembered?.mediaType ?? 'movie');
+  const [filters, setFilters] = useState<Filters>(remembered?.filters ?? DEFAULT_FILTERS);
+  const phone = useIsPhone();
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [tvSelectionMode, setTvSelectionMode] = useState<TvSelectionMode>('show');
   const { preferences } = usePreferences();
   const animationStyle = preferences?.animationStyle ?? 'slots';
   const animationSpeed = preferences?.animationSpeed ?? 'normal';
+  // The machine on show before the spin is the one the spin runs. Random picks anew after each spin.
+  const [idleVariant, setIdleVariant] = useState<ResolvedAnimationStyle>(() => resolveAnimationStyle(animationStyle));
   const [resultWatched, setResultWatched] = useState<boolean | null>(null);
 
   const {
@@ -73,6 +86,8 @@ export default function Dashboard() {
     filters,
     tvSelectionMode,
     animationStyle,
+    // Only a phone shows the machine beforehand; elsewhere Random picks when the spin starts.
+    variant: phone ? idleVariant : undefined,
     onHistoryRecorded: () => setHistoryRefreshKey((k) => k + 1),
   });
 
@@ -153,9 +168,26 @@ export default function Dashboard() {
     if (type !== mediaType) handleMediaTypeChange(type);
   });
   const savedMediaType = preferences?.defaultMediaType;
+  // With a remembered setup the saved default is not applied at first, only when it changes.
+  const seenDefault = useRef<string | null>(remembered ? 'pending' : null);
   useEffect(() => {
-    if (savedMediaType) applyDefaultMediaType(savedMediaType);
+    if (!savedMediaType) return;
+    if (seenDefault.current === 'pending') {
+      seenDefault.current = savedMediaType;
+      return;
+    }
+    if (seenDefault.current === savedMediaType) return;
+    seenDefault.current = savedMediaType;
+    applyDefaultMediaType(savedMediaType);
   }, [savedMediaType]);
+
+  useEffect(() => {
+    writeRememberedSetup({ libraries: selectedLibraries, mediaType, filters });
+  }, [selectedLibraries, mediaType, filters]);
+
+  useEffect(() => {
+    if (phase === 'idle' || phase === 'result') setIdleVariant(resolveAnimationStyle(animationStyle));
+  }, [animationStyle, phase]);
   // Any save puts the saved TV mode back, over one restored from spin history.
   useEffect(() => {
     if (preferences) setTvSelectionMode(preferences.tvSelectionMode ?? 'show');
@@ -167,8 +199,12 @@ export default function Dashboard() {
     if (onStage) window.scrollTo({ top: 0 });
   }, [onStage]);
 
-  const spinDisabled =
-    selectedLibraries.length === 0 || loadingPoolCount || poolCount === 0;
+  const noLibrary = selectedLibraries.length === 0;
+  const spinDisabled = noLibrary || loadingPoolCount || poolCount === 0;
+  // On a phone with nothing chosen, SPIN takes you to the libraries instead of staying dead.
+  const spinOpensSetup = noLibrary && phone;
+  const summaryProblem =
+    poolCount === 0 ? (totalItems === 0 ? 'The selected library has no titles' : 'No items match your filters') : undefined;
 
   if (authLoading) {
     return <LoadingScreen unreachable={unreachable} />;
@@ -186,31 +222,36 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-dvh stage lg:bg-none">
-      <Header />
+      <Header onOpenHistory={() => setHistoryOpen(true)} hiddenOnPhone={phase === 'animating'} />
       <div className="min-h-dvh pb-[calc(9rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
         <div className="max-w-7xl mx-auto px-4 py-4 sm:py-6">
           {/* On a phone the actions live in a bar at the bottom (.dock), and setup steps aside while
               the machine runs and the pick is shown. It is hidden, not unmounted, so it keeps its state. */}
           <div className="grid grid-cols-1 lg:grid-cols-3 lg:grid-rows-[auto_1fr] gap-x-6 gap-y-4">
-            <div className={`lg:col-start-1 lg:row-start-1 space-y-4 ${onStage ? 'hidden lg:block' : ''}`}>
-              <LibrarySelector
-                selectedLibraries={selectedLibraries}
-                onSelect={setSelectedLibraries}
-                mediaType={mediaType}
-                onMediaTypeChange={handleMediaTypeChange}
-              />
+            <div className="max-lg:contents lg:col-start-1 lg:row-start-1 lg:space-y-4">
+              <PhoneSheet open={setupOpen} onClose={() => setSetupOpen(false)} title="Setup">
+                <LibrarySelector
+                  selectedLibraries={selectedLibraries}
+                  onSelect={setSelectedLibraries}
+                  mediaType={mediaType}
+                  onMediaTypeChange={handleMediaTypeChange}
+                />
 
-              <FilterPanel
-                libraryIds={selectedLibraries}
-                filters={filters}
-                onFiltersChange={setFilters}
-                poolCount={poolCount}
-                totalItems={totalItems}
-                emptyReason={emptyReason}
-                dataStats={dataStats}
-                loadingPoolCount={loadingPoolCount}
-                overseerrWarning={overseerrWarning}
-              />
+                <FilterPanel
+                  libraryIds={selectedLibraries}
+                  filters={filters}
+                  onFiltersChange={setFilters}
+                  poolCount={poolCount}
+                  totalItems={totalItems}
+                  emptyReason={emptyReason}
+                  dataStats={dataStats}
+                  loadingPoolCount={loadingPoolCount}
+                  overseerrWarning={overseerrWarning}
+                />
+                <button type="button" onClick={() => setSetupOpen(false)} className="btn btn-primary w-full lg:hidden">
+                  Done
+                </button>
+              </PhoneSheet>
             </div>
 
             {/* relative: popLayout takes the leaving view out of the flow, positioned against this box. */}
@@ -226,9 +267,19 @@ export default function Dashboard() {
                     exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }}
                     className="space-y-4 lg:space-y-6"
                   >
-                    <p role="status" className="text-center text-decidarr-text-muted">
-                      Your fate has been decided!
-                    </p>
+                    <div className="relative flex min-h-[44px] items-center justify-center">
+                      <button
+                        type="button"
+                        onClick={resetResult}
+                        aria-label="Back to Machine"
+                        className="btn btn-ghost absolute left-0 w-11 !px-0 lg:hidden"
+                      >
+                        <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                      </button>
+                      <p role="status" className="text-center text-decidarr-text-muted">
+                        Your fate has been decided!
+                      </p>
+                    </div>
 
                     <MovieCard
                       item={result.selection}
@@ -248,7 +299,7 @@ export default function Dashboard() {
                       </button>
                       <button
                         onClick={resetResult}
-                        className="btn btn-secondary flex-1 !px-3 lg:flex-none lg:!px-5"
+                        className="btn btn-secondary max-lg:hidden lg:!px-5"
                       >
                         Back to Machine
                       </button>
@@ -262,7 +313,7 @@ export default function Dashboard() {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }}
-                    className="flex flex-col items-center justify-center min-h-[70dvh] lg:min-h-[max(36rem,calc(100dvh-8rem))] lg:rounded-2xl lg:border lg:border-decidarr-border lg:stage"
+                    className="stage fixed inset-0 z-40 flex flex-col items-center justify-center px-4 pt-[env(safe-area-inset-top,0px)] lg:static lg:z-auto lg:min-h-[max(36rem,calc(100dvh-8rem))] lg:rounded-2xl lg:border lg:border-decidarr-border lg:px-0 lg:pt-0"
                   >
                     <SpinAnimationPlayer
                       variant={activeVariant}
@@ -278,12 +329,28 @@ export default function Dashboard() {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0, pointerEvents: 'none', transition: { duration: 0.15 } }}
-                    className="dock flex flex-col items-center justify-center lg:min-h-[max(36rem,calc(100dvh-8rem))] lg:rounded-2xl lg:border lg:border-decidarr-border lg:stage"
+                    className="lg:min-h-[max(36rem,calc(100dvh-8rem))] lg:rounded-2xl lg:border lg:border-decidarr-border lg:stage lg:flex lg:flex-col lg:items-center lg:justify-center"
                   >
+                    {/* The machine on show, standing still: a phone has room for it above the dock. */}
+                    {phone && (
+                      <div className="flex min-h-[calc(100dvh-15rem)] items-center justify-center">
+                        <IdleMachine variant={idleVariant} speed={animationSpeed} />
+                      </div>
+                    )}
+                    <div className="dock flex flex-col items-center justify-center lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0">
+                    <SetupSummary
+                      libraryCount={selectedLibraries.length}
+                      mediaType={mediaType}
+                      filters={filters}
+                      poolCount={poolCount}
+                      loading={loadingPoolCount}
+                      problem={summaryProblem}
+                      onOpen={() => setSetupOpen(true)}
+                    />
                     <SpinControls
-                      onSpin={handleSpin}
+                      onSpin={spinOpensSetup ? () => setSetupOpen(true) : handleSpin}
                       loading={phase === 'loading'}
-                      disabled={spinDisabled || phase === 'loading'}
+                      disabled={(spinDisabled && !spinOpensSetup) || phase === 'loading'}
                       disabledReason={
                         selectedLibraries.length === 0
                           ? 'no_library'
@@ -297,6 +364,7 @@ export default function Dashboard() {
                       }
                       poolCount={poolCount}
                     />
+                    </div>
 
                     <AnimatePresence>
                       {error && (
@@ -330,16 +398,24 @@ export default function Dashboard() {
               </AnimatePresence>
             </div>
 
-            <div className={`lg:col-start-1 lg:row-start-2 space-y-4 ${phase === 'animating' ? 'hidden lg:block' : ''}`}>
-              <RecentSpins
-                refreshKey={historyRefreshKey}
-                onReapply={handleReapplyHistory}
-                onRevisit={handleRevisitHistory}
-              />
+            <div className="max-lg:contents lg:col-start-1 lg:row-start-2 lg:space-y-4">
+              <PhoneSheet open={historyOpen} onClose={() => setHistoryOpen(false)} title="Recent Spins">
+                <RecentSpins
+                  refreshKey={historyRefreshKey}
+                  onReapply={(entry) => {
+                    setHistoryOpen(false);
+                    handleReapplyHistory(entry);
+                  }}
+                  onRevisit={(entry) => {
+                    setHistoryOpen(false);
+                    handleRevisitHistory(entry);
+                  }}
+                />
+              </PhoneSheet>
 
               {/* After Recent Spins: it first appears with the first spin result, and anything above it would be pushed down. */}
               {stats && (
-                <div className="card">
+                <div className="card max-lg:hidden">
                   <h3 className="font-semibold mb-2">Pool Stats</h3>
                   <p className="text-sm text-decidarr-text-muted">
                     <span className="font-bold text-decidarr-text">{formatNumber(stats.totalMatches)}</span>{' '}
