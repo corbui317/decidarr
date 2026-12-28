@@ -1,30 +1,6 @@
-import {
-  AnimationSpeed,
-  AnimationStyle,
-  ResolvedAnimationStyle,
-} from './types';
-
-const SPEED_MULTIPLIERS: Record<AnimationSpeed, number> = {
-  fast: 0.55,
-  normal: 1,
-  dramatic: 1.75,
-};
-
-const BASE_DURATIONS: Record<ResolvedAnimationStyle, number> = {
-  slots: 2400,
-  roulette: 3200,
-  wheel: 3200,
-  plinko: 3600,
-};
+import type { AnimationStyle, ResolvedAnimationStyle } from './types';
 
 const RESOLVED_STYLES: ResolvedAnimationStyle[] = ['slots', 'roulette', 'wheel', 'plinko'];
-
-export function getAnimationDurationMs(
-  style: ResolvedAnimationStyle,
-  speed: AnimationSpeed
-): number {
-  return Math.round(BASE_DURATIONS[style] * SPEED_MULTIPLIERS[speed]);
-}
 
 export function resolveAnimationStyle(setting: AnimationStyle): ResolvedAnimationStyle {
   if (setting === 'random') {

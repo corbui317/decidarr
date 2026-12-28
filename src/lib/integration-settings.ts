@@ -161,7 +161,6 @@ export async function settingsResponseBody(settings: ISettings): Promise<Json<Se
       defaultMediaType: settings.uiPreferences?.defaultMediaType ?? 'movie',
       tvSelectionMode: settings.uiPreferences?.tvSelectionMode ?? 'show',
       animationStyle: settings.uiPreferences?.animationStyle ?? 'slots',
-      animationSpeed: settings.uiPreferences?.animationSpeed ?? 'normal',
     },
   };
 }

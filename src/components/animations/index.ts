@@ -1,17 +1,12 @@
 export type {
-  AnimationSpeed,
   AnimationStyle,
   ResolvedAnimationStyle,
   PlexItem,
 } from './types';
 
-export {
-  ANIMATION_STYLE_LABELS,
-  ANIMATION_SPEED_LABELS,
-} from './types';
+export { ANIMATION_STYLE_LABELS } from './types';
 
 export {
-  getAnimationDurationMs,
   resolveAnimationStyle,
   pickRandomAnimation,
   getPosterUrl,
@@ -21,8 +16,8 @@ export {
 export { usePrefersReducedMotion } from './usePrefersReducedMotion';
 export { useSpinLifecycle } from './useSpinLifecycle';
 
-export { SlotsAnimation, getSlotsRunMs } from './slots';
-export { RouletteAnimation } from './roulette';
-export { WheelOfFortuneAnimation } from './wheel';
+export { SlotsAnimation, SLOTS_RUN_MS } from './slots';
+export { RouletteAnimation, ROULETTE_RUN_MS } from './roulette';
+export { WheelOfFortuneAnimation, WHEEL_RUN_MS } from './wheel';
 export { PlinkoAnimation } from './plinko';
-export { plinkoDropMs } from './plinko-physics';
+export { PLINKO_DROP_MS } from './plinko-physics';

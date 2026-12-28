@@ -2,8 +2,6 @@
 
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { AnimationSpeed } from './types';
-import { getAnimationDurationMs } from './utils';
 
 const SLOT_ICONS = ['🏆', '📺', '🍿', '🎬', '🎭'];
 
@@ -14,33 +12,28 @@ const REELS = [0, 1, 2];
 const STRIP_LENGTH = 32;
 
 /** The reels spin together for this long, then stop one by one. */
-function spinMs(speed: AnimationSpeed): number {
-  return Math.max(getAnimationDurationMs('slots', speed) - 600, 400);
-}
+const SPIN_MS = 3600;
 
 /** The whole run, to the last reel stopping. */
-export function getSlotsRunMs(speed: AnimationSpeed): number {
-  return spinMs(speed) + REEL_STOP_MS * (REELS.length - 1);
-}
+export const SLOTS_RUN_MS = SPIN_MS + REEL_STOP_MS * (REELS.length - 1);
 
 const randomIcon = () => SLOT_ICONS[Math.floor(Math.random() * SLOT_ICONS.length)];
 
 interface SlotsAnimationProps {
-  speed: AnimationSpeed;
   progress: number;
 }
 
-export function SlotsAnimation({ speed, progress }: SlotsAnimationProps) {
+export function SlotsAnimation({ progress }: SlotsAnimationProps) {
   const [strips] = useState(() =>
     REELS.map(() => [SLOT_ICONS[0], ...Array.from({ length: STRIP_LENGTH - 1 }, randomIcon)])
   );
   const [landedIcons] = useState(() => REELS.map(randomIcon));
 
-  const elapsed = progress * getSlotsRunMs(speed);
+  const elapsed = progress * SLOTS_RUN_MS;
   const spinning = progress < 1;
   const displayIcons = REELS.map((reel) => {
-    if (!spinning || elapsed >= spinMs(speed) + reel * REEL_STOP_MS) return landedIcons[reel];
-    const step = Math.floor(Math.min(elapsed, spinMs(speed)) / (80 + reel * 20));
+    if (!spinning || elapsed >= SPIN_MS + reel * REEL_STOP_MS) return landedIcons[reel];
+    const step = Math.floor(Math.min(elapsed, SPIN_MS) / (80 + reel * 20));
     return strips[reel][step % STRIP_LENGTH];
   });
 

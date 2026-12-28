@@ -7,7 +7,6 @@ import { setPlexServer } from '@/lib/plex-server-access';
 import {
   APP_THEMES,
   ANIMATION_STYLES,
-  ANIMATION_SPEEDS,
   settingsResponseSchema,
   settingsUpdateBodySchema,
   settingsUpdateResponseSchema,
@@ -50,12 +49,6 @@ export const PUT = route(
         ANIMATION_STYLES.includes(body.uiPreferences.animationStyle as (typeof ANIMATION_STYLES)[number])
       ) {
         settings.uiPreferences.animationStyle = body.uiPreferences.animationStyle as (typeof ANIMATION_STYLES)[number];
-      }
-      if (
-        body.uiPreferences.animationSpeed &&
-        ANIMATION_SPEEDS.includes(body.uiPreferences.animationSpeed as (typeof ANIMATION_SPEEDS)[number])
-      ) {
-        settings.uiPreferences.animationSpeed = body.uiPreferences.animationSpeed as (typeof ANIMATION_SPEEDS)[number];
       }
     }
 

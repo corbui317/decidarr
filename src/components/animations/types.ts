@@ -1,7 +1,7 @@
-import type { AnimationSpeed, AnimationStyle } from '@decidarr/api-contracts';
+import type { AnimationStyle } from '@decidarr/api-contracts';
 
 // Re-export types for local use
-export type { AnimationSpeed, AnimationStyle };
+export type { AnimationStyle };
 
 export type ResolvedAnimationStyle = Exclude<AnimationStyle, 'random'>;
 
@@ -21,10 +21,4 @@ export const ANIMATION_STYLE_LABELS: Record<AnimationStyle, string> = {
   wheel: 'Wheel of Fortune',
   plinko: 'Plinko',
   random: 'Random',
-};
-
-export const ANIMATION_SPEED_LABELS: Record<AnimationSpeed, string> = {
-  fast: 'Fast',
-  normal: 'Normal',
-  dramatic: 'Dramatic',
 };

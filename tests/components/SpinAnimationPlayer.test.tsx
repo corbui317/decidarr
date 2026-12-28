@@ -1,9 +1,9 @@
 import { vi, describe, it, expect, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import SpinAnimationPlayer from '@/components/SpinAnimationPlayer';
+import { render, screen, fireEvent, act } from '@testing-library/react';
+import SpinAnimationPlayer, { LANDING_HOLD_MS } from '@/components/SpinAnimationPlayer';
 import { RouletteAnimation } from '@/components/animations/roulette';
 import { WheelOfFortuneAnimation } from '@/components/animations/wheel';
-import { getSlotsRunMs, SlotsAnimation } from '@/components/animations/slots';
+import { SlotsAnimation } from '@/components/animations/slots';
 
 vi.mock('framer-motion', () => ({
   motion: {
@@ -48,25 +48,42 @@ describe('landed frames', () => {
     expect(container.querySelector('image')).toHaveAttribute('opacity', '1');
   });
 
-  it('slots keeps its run lengths: the last reel stops 400 ms after the first', () => {
-    expect((['fast', 'normal', 'dramatic'] as const).map(getSlotsRunMs)).toEqual([1120, 2200, 4000]);
-  });
-
   it('slots stops its reels once landed', () => {
-    const { container, rerender } = render(<SlotsAnimation speed="normal" progress={0.5} />);
+    const { container, rerender } = render(<SlotsAnimation progress={0.5} />);
     expect(container.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
-    rerender(<SlotsAnimation speed="normal" progress={1} />);
+    rerender(<SlotsAnimation progress={1} />);
     expect(container.querySelectorAll('.animate-pulse')).toHaveLength(0);
   });
 });
 
 describe('SpinAnimationPlayer', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['slots', 4000],
+    ['roulette', 5600],
+    ['wheel', 5600],
+  ] as const)('%s runs for %i ms, then holds the landed frame', (variant, runMs) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    const onComplete = vi.fn();
+    render(<SpinAnimationPlayer variant={variant} result={result} onComplete={onComplete} />);
+
+    // Had it landed already, the hold would run out in the second step.
+    act(() => vi.advanceTimersByTime(runMs - 100));
+    act(() => vi.advanceTimersByTime(LANDING_HOLD_MS));
+    expect(onComplete).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(LANDING_HOLD_MS));
+    expect(onComplete).toHaveBeenCalledTimes(1);
+  });
 
   it.each(['slots', 'roulette', 'wheel', 'plinko'] as const)('%s completes on Skip at once', (variant) => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
     const onComplete = vi.fn();
-    render(<SpinAnimationPlayer variant={variant} result={result} speed="normal" onComplete={onComplete} />);
+    render(<SpinAnimationPlayer variant={variant} result={result} onComplete={onComplete} />);
 
     fireEvent.click(screen.getByRole('button', { name: /skip/i }));
     fireEvent.keyDown(document, { key: 'Escape' });

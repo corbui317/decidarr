@@ -1,5 +1,3 @@
-import type { AnimationSpeed } from './types';
-
 /** The board is laid out in these units; the component shows them as percentages of its size. */
 export const BOARD_W = 343;
 export const BOARD_H = 440;
@@ -18,7 +16,7 @@ export const REST_Y = 414;
 export const GRAVITY = 2600;
 
 /** How long the ball sits dead on each peg before it rolls off. */
-const PEG_STOP_MS: Record<AnimationSpeed, number> = { fast: 20, normal: 70, dramatic: 250 };
+const PEG_STOP_MS = 250;
 
 /** The pegs of row `row`: seven in even rows, six in odd ones, centred over the slots. */
 export function pegsInRow(row: number): { x: number; y: number }[] {
@@ -76,13 +74,13 @@ export interface DropPlan {
 }
 
 /**
- * The ball's drop under constant gravity: it falls to a peg, stops dead on it for `stopMs`,
+ * The ball's drop under constant gravity: it falls to a peg, stops dead on it for `PEG_STOP_MS`,
  * rolls half a gap to one side and falls again from standstill, six pegs in all.
  * Which way it rolls at each peg is shuffled, so the ball ends in `slot` after six steps.
  */
-export function planDrop(slot: number, speed: AnimationSpeed, random: () => number = Math.random): DropPlan {
+export function planDrop(slot: number, random: () => number = Math.random): DropPlan {
   const g = GRAVITY;
-  const stop = PEG_STOP_MS[speed] / 1000;
+  const stop = PEG_STOP_MS / 1000;
   const touching = BALL_R + PEG_R;
 
   // `slot` of the six rolls go right, the others left.
@@ -132,7 +130,5 @@ export function planDrop(slot: number, speed: AnimationSpeed, random: () => numb
   };
 }
 
-/** How long a drop takes at `speed`, in milliseconds. It does not depend on the slot drawn. */
-export function plinkoDropMs(speed: AnimationSpeed): number {
-  return Math.round(planDrop(0, speed).duration * 1000);
-}
+/** How long a drop takes, in milliseconds. It does not depend on the slot drawn. */
+export const PLINKO_DROP_MS = Math.round(planDrop(0).duration * 1000);

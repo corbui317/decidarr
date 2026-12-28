@@ -8,6 +8,8 @@ import { getPosterUrl } from './utils';
 const POCKET_COUNT = 12;
 const POCKET_COLORS = ['#c41e3a', '#1a1a1a'] as const;
 
+export const ROULETTE_RUN_MS = 5600;
+
 interface RouletteAnimationProps {
   result: PlexItem;
   progress: number;

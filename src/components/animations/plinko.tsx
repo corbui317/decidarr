@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import type { OtherTitle } from '@decidarr/api-contracts';
-import { AnimationSpeed, PlexItem } from './types';
+import { PlexItem } from './types';
 import { getPosterUrl } from './utils';
 import {
   BALL_R,
@@ -29,7 +29,6 @@ interface PlinkoAnimationProps {
   otherTitles?: OtherTitle[];
   /** Draws the winning slot; tests replace it. */
   random?: () => number;
-  speed?: AnimationSpeed;
   progress: number;
 }
 
@@ -37,11 +36,10 @@ export function PlinkoAnimation({
   result,
   otherTitles = [],
   random = Math.random,
-  speed = 'normal',
   progress,
 }: PlinkoAnimationProps) {
   const [winnerSlot] = useState(() => Math.floor(random() * SLOT_COUNT));
-  const [plan] = useState(() => planDrop(winnerSlot, speed));
+  const [plan] = useState(() => planDrop(winnerSlot));
   const landed = progress === 1;
   const ball = plan.at(progress * plan.duration);
 

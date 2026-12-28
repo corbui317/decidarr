@@ -10,15 +10,14 @@ async function selectMovies(page: Page) {
   await expect(spinButton(page)).toBeEnabled({ timeout: 15000 });
 }
 
-async function chooseInSettings(page: Page, choice: { style?: string; speed?: string }) {
+async function chooseInSettings(page: Page, choice: { style?: string }) {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   if (choice.style) await page.getByLabel('Spin Animation').selectOption({ label: choice.style });
-  if (choice.speed) await page.getByLabel('Animation Speed').selectOption({ label: choice.speed });
 }
 
 const closeSettings = (page: Page) => page.getByRole('button', { name: 'Close settings' }).click();
 
-async function save(page: Page, choice: { style?: string; speed?: string }) {
+async function save(page: Page, choice: { style?: string }) {
   await chooseInSettings(page, choice);
   await page.getByRole('button', { name: 'Save Preferences' }).click();
   await expect(page.getByText('Preferences saved successfully')).toBeVisible();
@@ -89,17 +88,14 @@ test.describe('Saved spin animation preferences', () => {
     }
   });
 
-  test('a saved speed changes how long the next Plinko Spin runs', async ({ page }) => {
-    await save(page, { style: 'Plinko', speed: 'Normal' });
-    const normal = await timePlinkoSpin(page);
-    await save(page, { speed: 'Dramatic' });
-    const dramatic = await timePlinkoSpin(page);
-    await save(page, { speed: 'Fast' });
-    const fast = await timePlinkoSpin(page);
-
-    // Nominal 2.1s / 3.2s / 1.8s: only the stop on each peg changes, not gravity. The margins absorb a slow runner.
-    expect(dramatic).toBeGreaterThan(normal + 700);
-    expect(fast).toBeLessThan(normal - 100);
+  test('Settings has no speed option, and a Spin runs in full', async ({ page }) => {
+    await chooseInSettings(page, {});
+    await expect(page.getByLabel('Spin Animation')).toBeVisible();
+    await expect(page.getByLabel('Animation Speed')).toHaveCount(0);
+    await closeSettings(page);
+    await save(page, { style: 'Plinko' });
+    // Nominally a 3.2s drop and a 0.7s hold.
+    expect(await timePlinkoSpin(page)).toBeGreaterThan(3500);
   });
 
   test('saved Random resolves a style on each Spin', async ({ page }) => {
@@ -159,10 +155,8 @@ test.describe('Saved spin animation preferences', () => {
 
   // The delayed variant holds back the preferences the reloaded dashboard applies.
   for (const delayMs of [0, 4000]) {
-    test(`the saved style and speed still apply after a reload (preferences delayed ${delayMs}ms)`, async ({ page }) => {
-      await save(page, { style: 'Plinko', speed: 'Normal' });
-      const normal = await timePlinkoSpin(page);
-      await save(page, { speed: 'Dramatic' });
+    test(`the saved style still applies after a reload (preferences delayed ${delayMs}ms)`, async ({ page }) => {
+      await save(page, { style: 'Plinko' });
       await page.route('**/api/auth/me', async (route) => {
         await new Promise((resolve) => setTimeout(resolve, delayMs));
         await route.continue();
@@ -173,7 +167,7 @@ test.describe('Saved spin animation preferences', () => {
       await page.waitForLoadState('networkidle');
       await selectMovies(page);
 
-      expect(await timePlinkoSpin(page)).toBeGreaterThan(normal + 700);
+      await expectSpinToPlay(page, 'plinko');
     });
   }
 

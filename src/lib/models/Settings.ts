@@ -3,12 +3,10 @@ import { decryptSecret, encryptSecret, isCurrentCiphertext } from '../secrets';
 import {
   APP_THEMES,
   ANIMATION_STYLES,
-  ANIMATION_SPEEDS,
   type AppTheme,
   type MediaType,
   type TvSelectionMode,
   type AnimationStyle,
-  type AnimationSpeed,
 } from '@decidarr/api-contracts';
 
 export interface IUIPreferences {
@@ -16,7 +14,6 @@ export interface IUIPreferences {
   defaultMediaType: MediaType;
   tvSelectionMode: TvSelectionMode;
   animationStyle: AnimationStyle;
-  animationSpeed: AnimationSpeed;
 }
 
 export interface ISettings extends Omit<Document, '_id'> {
@@ -126,11 +123,6 @@ const settingsSchema = new mongoose.Schema<ISettings>(
         enum: ANIMATION_STYLES,
         default: 'slots',
       },
-      animationSpeed: {
-        type: String,
-        enum: ANIMATION_SPEEDS,
-        default: 'normal',
-      },
     },
 
     adminUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -189,7 +181,6 @@ export async function getOrCreateSettings(): Promise<ISettings> {
           defaultMediaType: 'movie',
           tvSelectionMode: 'show',
           animationStyle: 'slots',
-          animationSpeed: 'normal',
         },
         approvedPlexUserIds: [],
         setupComplete: false,

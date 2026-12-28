@@ -2,12 +2,12 @@
 
 import { createApiClient, createWebTransport, ApiError } from '@decidarr/api-contracts';
 import type { LoginErrorCode } from './auth-errors';
-import type { Transport, AnimationStyle, AnimationSpeed, MediaTypeWithEpisode } from '@decidarr/api-contracts';
+import type { Transport, AnimationStyle, MediaTypeWithEpisode } from '@decidarr/api-contracts';
 
 export { ApiError };
 
 // Re-export commonly used types
-export type { AnimationStyle, AnimationSpeed };
+export type { AnimationStyle };
 
 // Re-export the contract types the web app keys its API responses on, so callers
 // import them from here rather than duplicating them.

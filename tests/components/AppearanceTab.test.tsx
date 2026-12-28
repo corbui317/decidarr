@@ -20,7 +20,6 @@ const preferences = {
   defaultMediaType: 'movie',
   tvSelectionMode: 'show',
   animationStyle: 'slots',
-  animationSpeed: 'normal',
   spinHistory: { enabled: true, retentionLimit: 50, storeFilterSnapshot: true },
 };
 vi.mock('@/context/PreferencesContext', () => ({
@@ -76,6 +75,12 @@ describe('AppearanceTab - Independent State', () => {
     await waitFor(() => {
       expect(screen.getByText(/Preferences saved successfully/i)).toBeInTheDocument();
     });
+  });
+
+  it('offers the machine but no animation speed', () => {
+    render(<AppearanceTab />);
+    expect(screen.getByLabelText('Spin Animation')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Animation Speed')).not.toBeInTheDocument();
   });
 
   it('saves independently without affecting other tabs', async () => {

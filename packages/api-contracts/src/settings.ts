@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { appThemeSchema, mediaTypeSchema, tvSelectionModeSchema, animationStyleSchema, animationSpeedSchema } from './shared';
+import { appThemeSchema, mediaTypeSchema, tvSelectionModeSchema, animationStyleSchema } from './shared';
 
 export const settingsUpdateBodySchema = z.object({
   plex: z
@@ -34,7 +34,6 @@ export const settingsUpdateBodySchema = z.object({
       defaultMediaType: z.string().optional(),
       tvSelectionMode: z.string().optional(),
       animationStyle: z.string().optional(),
-      animationSpeed: z.string().optional(),
     })
     .optional(),
 });
@@ -88,7 +87,6 @@ export const settingsResponseSchema = z.object({
     defaultMediaType: mediaTypeSchema,
     tvSelectionMode: tvSelectionModeSchema,
     animationStyle: animationStyleSchema,
-    animationSpeed: animationSpeedSchema,
   }),
 });
 export type SettingsResponse = z.infer<typeof settingsResponseSchema>;
