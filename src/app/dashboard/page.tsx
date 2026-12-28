@@ -51,7 +51,6 @@ export default function Dashboard() {
   const [tvSelectionMode, setTvSelectionMode] = useState<TvSelectionMode>('show');
   const { preferences } = usePreferences();
   const animationStyle = preferences?.animationStyle ?? 'slots';
-  const animationSpeed = preferences?.animationSpeed ?? 'normal';
   // The machine on show before the spin is the one the spin runs. Random picks anew after each spin.
   const [idleVariant, setIdleVariant] = useState<ResolvedAnimationStyle>(() => resolveAnimationStyle(animationStyle));
   const [resultWatched, setResultWatched] = useState<boolean | null>(null);
@@ -318,7 +317,6 @@ export default function Dashboard() {
                     <SpinAnimationPlayer
                       variant={activeVariant}
                       result={pendingResult.selection as PlexItem}
-                      speed={animationSpeed}
                       otherTitles={pendingResult.otherTitles}
                       onComplete={handleAnimationComplete}
                     />
@@ -334,7 +332,7 @@ export default function Dashboard() {
                     {/* The machine on show, standing still: a phone has room for it above the dock. */}
                     {phone && (
                       <div className="flex min-h-[calc(100dvh-15rem)] items-center justify-center">
-                        <IdleMachine variant={idleVariant} speed={animationSpeed} />
+                        <IdleMachine variant={idleVariant} />
                       </div>
                     )}
                     <div className="dock flex flex-col items-center justify-center lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0">

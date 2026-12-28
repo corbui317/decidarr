@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { appThemeSchema, animationStyleSchema, animationSpeedSchema, mediaTypeWithEpisodeSchema, tvSelectionModeSchema, episodeSchema } from './shared';
+import { appThemeSchema, animationStyleSchema, mediaTypeWithEpisodeSchema, tvSelectionModeSchema, episodeSchema } from './shared';
 import { savedFiltersPreferenceSchema } from './filters';
 
 export const SYNC_SCHEMA_VERSION = 1;
@@ -63,7 +63,6 @@ export const preferenceContractSchema = z.object({
   defaultMediaType: z.enum(['movie', 'show']).optional(),
   tvSelectionMode: tvSelectionModeSchema.optional(),
   animationStyle: animationStyleSchema.optional(),
-  animationSpeed: animationSpeedSchema.optional(),
   savedFilters: savedFiltersPreferenceSchema.optional(),
   spinHistory: spinHistoryPreferencesContractSchema.optional(),
 });

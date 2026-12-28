@@ -1,7 +1,7 @@
 # Spec: Animation System
 
 ## What & Why
-Refactor the existing slot machine animation into a shared `SpinAnimation` interface and add three new animation variants: Roulette Wheel, Wheel of Fortune, and Plinko. All animations are selectable in Settings including a "Random" mode. Users can configure animation speed and skip any animation mid-play. All animations reveal the result via the existing MovieCard.
+Refactor the existing slot machine animation into a shared `SpinAnimation` interface and add three new animation variants: Roulette Wheel, Wheel of Fortune, and Plinko. All animations are selectable in Settings including a "Random" mode. Users can skip any animation mid-play. All animations reveal the result via the existing MovieCard.
 
 ---
 
@@ -14,7 +14,7 @@ As a developer, I want the existing slot machine animation to implement a shared
 - GIVEN the refactor is complete, WHEN a new animation is added, THEN it only needs to implement the `SpinAnimation` interface to be fully functional in Decidarr
 - GIVEN the shared interface, WHEN the API result is ready, THEN any animation receives the result as input and plays to reveal it — the animation never fetches its own data
 - GIVEN the refactored slot machine, WHEN it runs, THEN its behavior and appearance are identical to the current implementation
-- GIVEN the interface, THEN it exposes at minimum: `play(result: PlexItem): Promise<void>`, `skip(): void`, `duration: AnimationSpeed`
+- GIVEN the interface, THEN it exposes at minimum: `play(result: PlexItem): Promise<void>`, `skip(): void`, `duration: number`
 - GIVEN the interface, THEN all animations live in `src/components/animations/` with one file per variant
 
 ### US-2: API call completes before animation starts
@@ -71,14 +71,12 @@ As a user, I want to select my preferred animation style in Settings so that I a
 - GIVEN I select an animation, WHEN I save Settings, THEN all future spins use that animation until I change it
 - GIVEN I am a Plex friend (non-admin), WHEN I open Settings, THEN I can still change my animation preference as it is a per-user preference stored on my user record
 
-### US-8: User-configurable animation speed
-As a user, I want to control how long animations run so that I can choose between a quick result or a dramatic reveal.
+### US-8: Dramatic animations
+As a user, I want every spin to be a dramatic reveal, without a setting for it.
 
 **Acceptance criteria:**
-- GIVEN I open Settings Preferences tab, WHEN I look at speed options, THEN I see three options: Fast, Normal, Dramatic
-- GIVEN I select Fast, WHEN any animation plays, THEN it completes noticeably quicker than Normal
-- GIVEN I select Dramatic, WHEN any animation plays, THEN it runs longer with more build-up before revealing the result
-- GIVEN speed is changed, WHEN I save Settings, THEN all future animations use the new speed
+- GIVEN any animation, WHEN it plays, THEN it runs at its one, dramatic length for everyone
+- GIVEN I open Settings Preferences tab, THEN there is no animation speed option
 
 ### US-9: Skip animation
 As a user, I want to skip the animation and jump straight to the result so that I can move quickly when I already know I want to spin again.
@@ -94,6 +92,6 @@ As a user, I want to skip the animation and jump straight to the result so that 
 - Custom user-uploaded animation themes
 - Sound effects or audio for animations
 - Animation preview in Settings before saving
-- Per-animation speed overrides (one speed setting applies to all)
+- A user setting for animation speed
 - The animation revealing the result mid-play before the MovieCard (all reveals via MovieCard only)
 

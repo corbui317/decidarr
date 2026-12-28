@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { APP_THEMES, ANIMATION_STYLES, ANIMATION_SPEEDS } from './shared';
+import { APP_THEMES, ANIMATION_STYLES } from './shared';
 import { preferenceContractSchema, spinHistoryPreferencesContractSchema } from './sync';
 import { savedFiltersPreferenceSchema } from './filters';
 
@@ -27,7 +27,6 @@ export const preferencesPutBodySchema = z
     savedFilters: savedFiltersPreferenceSchema.optional(),
     selectedLibraries: z.array(z.string()).optional(),
     animationStyle: z.enum(ANIMATION_STYLES).optional(),
-    animationSpeed: z.enum(ANIMATION_SPEEDS).optional(),
     spinHistory: spinHistoryPreferencesPatchSchema.optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {

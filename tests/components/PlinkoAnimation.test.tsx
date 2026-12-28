@@ -15,7 +15,7 @@ vi.mock('framer-motion', async () => {
 });
 
 const START = 1000;
-// Longer than any Plinko drop at normal speed.
+// Longer than any Plinko drop.
 const AFTER_END = START + 60_000;
 
 let frames: Map<number, FrameRequestCallback>;
@@ -61,7 +61,6 @@ function renderPlinko() {
     <SpinAnimationPlayer
       variant="plinko"
       result={{ title: 'Heat' } as never}
-      speed="normal"
       onComplete={onComplete}
     />
   );
@@ -155,7 +154,6 @@ describe('Plinko board', () => {
         otherTitles={otherTitles}
         // The middle of the range that picks this slot.
         random={() => (slot + 0.5) / 7}
-        speed="normal"
         onComplete={onComplete}
       />
     );
@@ -247,7 +245,6 @@ describe('Plinko hold on the landed board', () => {
         variant="plinko"
         result={{ title: 'Heat' } as never}
         random={() => 5.5 / 7}
-        speed="normal"
         onComplete={() => {
           onComplete();
           setDone(true);

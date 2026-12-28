@@ -13,7 +13,6 @@ export function startingPreferences(ui: Partial<IUIPreferences> | undefined) {
     defaultMediaType: ui?.defaultMediaType || 'movie',
     tvSelectionMode: ui?.tvSelectionMode || 'show',
     animationStyle: ui?.animationStyle || 'slots',
-    animationSpeed: ui?.animationSpeed || 'normal',
   } as const;
 }
 
@@ -24,7 +23,6 @@ export function toPreferenceContract(user: IUser): PreferenceContract {
     defaultMediaType: user.preferences?.defaultMediaType,
     tvSelectionMode: user.preferences?.tvSelectionMode,
     animationStyle: user.preferences?.animationStyle,
-    animationSpeed: user.preferences?.animationSpeed,
     savedFilters: user.preferences?.savedFilters,
     spinHistory: normalizeSpinHistoryPreferences(user.preferences?.spinHistory),
   };

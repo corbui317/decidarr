@@ -3,12 +3,10 @@
 import { useState, useCallback } from 'react';
 import {
   AnimationStyle,
-  AnimationSpeed,
   spinHistoryApi,
 } from '@/lib/api';
 import {
   ANIMATION_STYLE_LABELS,
-  ANIMATION_SPEED_LABELS,
 } from '@/components/animations';
 import { Check } from 'lucide-react';
 import { THEME_CONFIG, AppTheme, useTheme } from '@/context/ThemeContext';
@@ -24,7 +22,6 @@ function formValues(preferences: PreferenceContract, currentTheme: AppTheme) {
     defaultMediaType: preferences.defaultMediaType ?? 'movie',
     tvSelectionMode: preferences.tvSelectionMode ?? 'show',
     animationStyle: preferences.animationStyle ?? 'slots',
-    animationSpeed: preferences.animationSpeed ?? 'normal',
     // Optional in the contract only for older mobile clients; this server always sends it.
     spinHistory: preferences.spinHistory ?? { enabled: true, retentionLimit: 50, storeFilterSnapshot: true },
   };
@@ -56,7 +53,6 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
   const [defaultMediaType, setDefaultMediaType] = useState<MediaType>(initial.defaultMediaType);
   const [tvSelectionMode, setTvSelectionMode] = useState<TvSelectionMode>(initial.tvSelectionMode);
   const [animationStyle, setAnimationStyle] = useState<AnimationStyle>(initial.animationStyle);
-  const [animationSpeed, setAnimationSpeed] = useState<AnimationSpeed>(initial.animationSpeed);
 
   const [spinHistoryEnabled, setSpinHistoryEnabled] = useState(initial.spinHistory.enabled);
   const [spinHistoryRetention, setSpinHistoryRetention] = useState(initial.spinHistory.retentionLimit);
@@ -78,7 +74,6 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
         defaultMediaType,
         tvSelectionMode,
         animationStyle,
-        animationSpeed,
       };
       // Only what was changed here is sent.
       const changes: Parameters<typeof save>[0] = Object.fromEntries(
@@ -109,7 +104,6 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
     defaultMediaType,
     tvSelectionMode,
     animationStyle,
-    animationSpeed,
     spinHistoryEnabled,
     spinHistoryRetention,
     spinHistoryStoreSnapshots,
@@ -306,24 +300,6 @@ function AppearanceForm({ preferences }: { preferences: PreferenceContract }) {
           {(Object.keys(ANIMATION_STYLE_LABELS) as AnimationStyle[]).map((key) => (
             <option key={key} value={key}>
               {ANIMATION_STYLE_LABELS[key]}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <label htmlFor="animation-speed" className={labelClass}>
-          Animation Speed
-        </label>
-        <select
-          id="animation-speed"
-          value={animationSpeed}
-          onChange={(e) => setAnimationSpeed(e.target.value as AnimationSpeed)}
-          className={inputClass}
-        >
-          {(Object.keys(ANIMATION_SPEED_LABELS) as AnimationSpeed[]).map((key) => (
-            <option key={key} value={key}>
-              {ANIMATION_SPEED_LABELS[key]}
             </option>
           ))}
         </select>

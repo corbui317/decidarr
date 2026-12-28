@@ -12,10 +12,6 @@ export const ANIMATION_STYLES = ['slots', 'roulette', 'wheel', 'plinko', 'random
 export const animationStyleSchema = z.enum(ANIMATION_STYLES);
 export type AnimationStyle = z.infer<typeof animationStyleSchema>;
 
-export const ANIMATION_SPEEDS = ['fast', 'normal', 'dramatic'] as const;
-export const animationSpeedSchema = z.enum(ANIMATION_SPEEDS);
-export type AnimationSpeed = z.infer<typeof animationSpeedSchema>;
-
 export const mediaTypeSchema = z.enum(['movie', 'show']);
 export type MediaType = z.infer<typeof mediaTypeSchema>;
 

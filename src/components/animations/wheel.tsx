@@ -27,6 +27,8 @@ const SPIN_LAPS = 4;
  */
 const STRIP_COPIES = SPIN_LAPS + 1;
 
+export const WHEEL_RUN_MS = 5600;
+
 interface WheelAnimationProps {
   result: PlexItem;
   progress: number;

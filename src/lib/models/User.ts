@@ -3,16 +3,14 @@ import { decryptSecret, encryptSecret, type SecretLocation } from '../secrets';
 import {
   APP_THEMES,
   ANIMATION_STYLES,
-  ANIMATION_SPEEDS,
   type AppTheme,
   type MediaType,
   type TvSelectionMode,
   type AnimationStyle,
-  type AnimationSpeed,
 } from '@decidarr/api-contracts';
 
 // Re-export for backward compatibility
-export type { AppTheme, AnimationStyle, AnimationSpeed };
+export type { AppTheme, AnimationStyle };
 
 export interface ISpinHistoryPreferences {
   enabled: boolean;
@@ -26,7 +24,6 @@ export interface IUserPreferences {
   defaultMediaType?: MediaType;
   tvSelectionMode?: TvSelectionMode;
   animationStyle?: AnimationStyle;
-  animationSpeed?: AnimationSpeed;
   savedFilters?: {
     genres?: string[];
     yearRange?: { start?: number; end?: number };
@@ -108,11 +105,6 @@ const userSchema = new mongoose.Schema<IUser>(
         type: String,
         enum: ANIMATION_STYLES,
         default: 'slots',
-      },
-      animationSpeed: {
-        type: String,
-        enum: ANIMATION_SPEEDS,
-        default: 'normal',
       },
       savedFilters: {
         genres: [String],

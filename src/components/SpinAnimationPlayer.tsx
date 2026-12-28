@@ -5,26 +5,33 @@ import { motion } from 'framer-motion';
 import FitToWidth from '@/components/FitToWidth';
 import type { OtherTitle } from '@decidarr/api-contracts';
 import {
-  AnimationSpeed,
   PlexItem,
   ResolvedAnimationStyle,
   SlotsAnimation,
   RouletteAnimation,
   WheelOfFortuneAnimation,
   PlinkoAnimation,
-  getAnimationDurationMs,
-  getSlotsRunMs,
-  plinkoDropMs,
+  SLOTS_RUN_MS,
+  ROULETTE_RUN_MS,
+  WHEEL_RUN_MS,
+  PLINKO_DROP_MS,
   usePrefersReducedMotion,
   useSpinLifecycle,
 } from '@/components/animations';
 
 export { LANDING_HOLD_MS } from '@/components/animations/useSpinLifecycle';
 
+/** How long each machine runs before it lands. */
+const RUN_MS: Record<ResolvedAnimationStyle, number> = {
+  slots: SLOTS_RUN_MS,
+  roulette: ROULETTE_RUN_MS,
+  wheel: WHEEL_RUN_MS,
+  plinko: PLINKO_DROP_MS,
+};
+
 interface SpinAnimationPlayerProps {
   variant: ResolvedAnimationStyle;
   result: PlexItem;
-  speed: AnimationSpeed;
   /** Shown by Plinko in the slots the pick does not take. */
   otherTitles?: OtherTitle[];
   random?: () => number;
@@ -34,19 +41,12 @@ interface SpinAnimationPlayerProps {
 export default function SpinAnimationPlayer({
   variant,
   result,
-  speed,
   otherTitles,
   random,
   onComplete,
 }: SpinAnimationPlayerProps) {
   const reducedMotion = usePrefersReducedMotion();
-  const durationMs =
-    variant === 'slots'
-      ? getSlotsRunMs(speed)
-      : variant === 'plinko'
-        ? plinkoDropMs(speed)
-        : getAnimationDurationMs(variant, speed);
-  const { progress, skip } = useSpinLifecycle({ durationMs, reducedMotion, onComplete });
+  const { progress, skip } = useSpinLifecycle({ durationMs: RUN_MS[variant], reducedMotion, onComplete });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -64,7 +64,7 @@ export default function SpinAnimationPlayer({
       {/* A phone shows the machine nearly as wide as the screen; Plinko's board sizes itself. */}
       {variant === 'slots' && (
         <FitToWidth>
-          <SlotsAnimation speed={speed} progress={progress} />
+          <SlotsAnimation progress={progress} />
         </FitToWidth>
       )}
       {variant === 'roulette' && (
@@ -78,7 +78,7 @@ export default function SpinAnimationPlayer({
         </FitToWidth>
       )}
       {variant === 'plinko' && (
-        <PlinkoAnimation result={result} progress={progress} otherTitles={otherTitles} random={random} speed={speed} />
+        <PlinkoAnimation result={result} progress={progress} otherTitles={otherTitles} random={random} />
       )}
 
       <motion.button
